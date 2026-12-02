@@ -90,3 +90,14 @@ on the 17 clean test photos they now find nothing; on damaged copies they find 4
   touch sky, be ≥ 25 levels more veiled than the clear parts and ≥ 10 levels darker than the sky
   it meets (clouds were the main false positive). Repair: local Dehaze up to 40 until the area's
   p10 comes half way to the clear parts', never darkening it by > 25 levels.
+
+## beta.4 (2 Dec 2026): finer detection grid
+Dennis ("the system works pretty well") asked for more tiles. Analysis renders 224 → 288 px,
+shade/haze grid 16 → 24 tiles per long edge, stored repair masks 128 → 160 per side, noise tiles
+measured 1600 → 3000. Masks follow areas more tightly; detection counts on the test set are about
+the same (backlit 8/17, shade 4/17, haze 2/17, still nothing on the clean photos) and Auto Repair
+takes ~1.7× as long (≈ 0.37 s per photo on the desktop test). Two fixes the finer grid needed:
+sky tiles are now "very smooth (σ < 4) or smooth with little fine detail" (edge bleed from the
+land below made small sky tiles look textured), and a dark area with skin tones *around* it (≥ 5 %
+within 4 % of the long edge) is left alone like one with skin inside it — at the finer grid the
+dark hair of the kodim15 portrait split from the face and was being lifted.

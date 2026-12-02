@@ -55,9 +55,9 @@ use crate::{MaskView, Overlay, RenderRequest, SourceInfo};
 /// Every Auto Repair mask's name starts with this.
 pub const NAME_PREFIX: &str = "Auto Repair";
 /// Long edge of the analysis renders.
-const EDGE: usize = 224;
+const EDGE: usize = 288;
 /// Side of the stored defect segmentations.
-const SEG_SIDE: usize = 128;
+const SEG_SIDE: usize = 160;
 /// New white or black clipping (share of the frame) all repairs together may add.
 const FRAME_CLIP_LIMIT: f64 = 0.006;
 
@@ -226,7 +226,7 @@ fn encode(v: f32) -> f32 {
 /// Tile side (preview pixels) the noise is measured in.
 const NOISE_TILE: usize = 32;
 /// Most tiles measured (spread evenly), which bounds the cost on large previews.
-const NOISE_MAX_TILES: usize = 1600;
+const NOISE_MAX_TILES: usize = 3000;
 
 /// Shadow noise of `src` (linear, preferably the full preview: a thumbnail averages the
 /// noise away). Immerkær's fast estimate per tile, on display-encoded luminance and colour
@@ -522,7 +522,7 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
         for &i in &comp {
             own[i] = 1.0;
         }
-        let foot = blur(&plane_from(f.w, f.h, own), 0.02 * f.long());
+        let foot = blur(&plane_from(f.w, f.h, own.clone()), 0.02 * f.long());
         let fv: Vec<f32> = (0..n)
             .filter(|&i| foot.data[i] > 0.6)
             .map(|i| f.v[i])
@@ -540,7 +540,18 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
         // Select Subject mask, which the person chooses. (Wood, sand and earth share the hues
         // and are left alone with it.)
         let skin_share = comp.iter().filter(|&&i| f.skin[i]).count() as f64 / comp.len() as f64;
-        if skin_share >= 0.10 {
+        // Hair, a dark jumper or a beard right next to a face belongs to the person too:
+        // look around the area as well as inside it.
+        let near = blur(&plane_from(f.w, f.h, own), 0.04 * f.long());
+        let (mut around, mut skin_around) = (0usize, 0usize);
+        for i in 0..n {
+            if near.data[i] > 0.15 {
+                around += 1;
+                skin_around += f.skin[i] as usize;
+            }
+        }
+        let skin_near = skin_around as f64 / around.max(1) as f64;
+        if skin_share >= 0.10 || skin_near >= 0.05 {
             skin_kept += 1;
             continue;
         }
@@ -617,7 +628,7 @@ fn detect_noisy_shadows(
 }
 
 /// Tiles per long edge for the colour-cast and haze maps.
-const TILES: usize = 16;
+const TILES: usize = 24;
 
 struct Grid {
     tw: usize,
@@ -954,7 +965,7 @@ fn detect_haze(f: &Frame8, img: &[[u8; 4]], out: &mut Detection) {
         let spread = quantile_f32(&ls, 0.95) - quantile_f32(&ls, 0.05);
         dark[t] = dc;
         // sky: smooth (blue sky, haze-free cloud) or very bright
-        if (sd < 6.0 && fine < 1.0 && mean > 90.0) || mean > 235.0 {
+        if ((sd < 4.0 || (sd < 6.0 && fine < 1.0)) && mean > 90.0) || mean > 235.0 {
             sky[t] = true;
             continue;
         }
