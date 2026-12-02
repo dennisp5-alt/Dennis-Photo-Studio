@@ -972,7 +972,7 @@ fun NewMaskSheet(vm: AppViewModel, op: String?, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "Finds blown highlights, dark areas in shadow and noisy shadows, and fixes each with its own mask. Smart Auto runs it too.",
+                "Finds blown highlights, dark areas in shadow, noisy shadows, blue shade and distant haze, and fixes each with its own mask. Smart Auto runs it too.",
                 color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )

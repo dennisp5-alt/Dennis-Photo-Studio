@@ -443,7 +443,7 @@ pub fn specs() -> Vec<CommandSpec> {
             })?;
             Ok(json!({"appliedSettings":proposed,"matchesPreview":true}))
         }),
-        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?, effects?, detail?: bool (each default true): also run Auto Repair (local masks for blown highlights, dark areas and noisy shadows), Auto Effects (texture, clarity) and Auto Detail (noise reduction, sharpening), all in one undo step}", has_active, |s, p| {
+        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?, effects?, detail?: bool (each default true): also run Auto Repair (local masks for blown highlights, dark areas, noisy shadows, blue shade and haze), Auto Effects (texture, clarity) and Auto Detail (noise reduction, sharpening), all in one undo step}", has_active, |s, p| {
             let id=active(s,"develop.auto")?;
             let src=s.source_now(id,SourceLevel::Preview)
                 .map_err(|e|bad("develop.auto",e))?;
@@ -573,7 +573,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 "manualWbPreserved":manual_wb,
                 "preservedWbMode":manual_wb.then(||d.wb.mode.label())}))
         }),
-        cmd!("develop.autoRepair", "Auto Repair", ["Photo"], None, "{} — finds blown highlights, dark areas in shadow and noisy lifted shadows in the photo as it is edited now and repairs each with its own local mask (\"Auto Repair · …\"); earlier Auto Repair masks are replaced → {defects, noise, kept, guard_amount, replaced}", has_active, |s, _p| {
+        cmd!("develop.autoRepair", "Auto Repair", ["Photo"], None, "{} — finds blown highlights, dark areas in shadow, noisy lifted shadows, blue shade and distant haze in the photo as it is edited now and repairs each with its own local mask (\"Auto Repair · …\"); earlier Auto Repair masks are replaced → {defects, noise, kept, guard_amount, replaced}", has_active, |s, _p| {
             let id=active(s,"develop.autoRepair")?;
             let src=s.source_now(id,SourceLevel::Preview)
                 .map_err(|e|bad("develop.autoRepair",e))?;

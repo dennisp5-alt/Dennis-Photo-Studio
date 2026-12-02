@@ -23,6 +23,17 @@
 //!   good light (their own colour) and areas with people or skin tones are left as they
 //!   are. A Select Subject mask, when there is one, gets the full repair; the rest of a
 //!   dark area a lighter one.
+//! - **Blue shade** (v0.6.33-beta.3): a local colour cast — an area in open shade on a sunny
+//!   day whose greys are clearly blue against the sunlit rest. It must be at least ~0.7 stop
+//!   darker than the sun (different light), hold many colours (shade falls on everything; a
+//!   painted teal shutter is one colour) and be blue outright, not just less warm than a
+//!   beige wall. Only near-neutral pixels are read, so skies, water and coloured things are
+//!   not casts. Warm light (lamps, golden hour) is left as mood. Repaired with local Temp,
+//!   most of the way (a little of the shade's coolness is kept).
+//! - **Haze** (v0.6.33-beta.3): distant parts with a raised, veiled black level while the
+//!   foreground is clear (Smart Auto's Dehaze already handles haze over the whole photo).
+//!   Repaired with local Dehaze until the area's blacks come most of the way down to the
+//!   foreground's. Smooth sky is never treated as haze.
 //! - **Noisy shadows**: shadow noise measured on the full preview. It limits how far
 //!   a dark area is lifted, adds local Noise reduction to the lifted area, and, when
 //!   Smart Auto itself lifted noisy shadows, gets a mask of its own.
@@ -61,6 +72,10 @@ pub enum DefectKind {
     BlownHighlights,
     DarkAreas,
     NoisyShadows,
+    /// A part of the photo in open shade, bluer than the sunlit rest.
+    CoolCast,
+    /// Distant parts veiled by haze while the foreground is clear.
+    Haze,
 }
 
 impl DefectKind {
@@ -69,6 +84,8 @@ impl DefectKind {
             DefectKind::BlownHighlights => "Blown highlights",
             DefectKind::DarkAreas => "Dark areas",
             DefectKind::NoisyShadows => "Noisy shadows",
+            DefectKind::CoolCast => "Blue shade",
+            DefectKind::Haze => "Haze",
         }
     }
 }
@@ -599,6 +616,435 @@ fn detect_noisy_shadows(
     });
 }
 
+/// Tiles per long edge for the colour-cast and haze maps.
+const TILES: usize = 16;
+
+struct Grid {
+    tw: usize,
+    th: usize,
+    /// Tile side in pixels (tiles cover the frame; edge tiles are smaller).
+    step: usize,
+}
+
+impl Grid {
+    fn new(f: &Frame8) -> Grid {
+        let step = (f.w.max(f.h) as f32 / TILES as f32).ceil().max(4.0) as usize;
+        Grid {
+            tw: f.w.div_ceil(step),
+            th: f.h.div_ceil(step),
+            step,
+        }
+    }
+
+    fn pixels(&self, f: &Frame8, t: usize) -> impl Iterator<Item = usize> + '_ {
+        let (tx, ty) = (t % self.tw, t / self.tw);
+        let (x0, y0) = (tx * self.step, ty * self.step);
+        let (x1, y1) = ((x0 + self.step).min(f.w), (y0 + self.step).min(f.h));
+        let w = f.w;
+        (y0..y1).flat_map(move |y| (x0..x1).map(move |x| y * w + x))
+    }
+
+    /// Tiles marked `on` as a soft per-pixel map (bilinear between tile centres), blurred.
+    fn map(&self, f: &Frame8, on: &[bool], sigma: f32) -> Vec<f32> {
+        let mut out = vec![0f32; f.w * f.h];
+        let at = |x: isize, y: isize| -> f32 {
+            let x = x.clamp(0, self.tw as isize - 1) as usize;
+            let y = y.clamp(0, self.th as isize - 1) as usize;
+            if on[y * self.tw + x] { 1.0 } else { 0.0 }
+        };
+        for y in 0..f.h {
+            for x in 0..f.w {
+                let gx = (x as f32 + 0.5) / self.step as f32 - 0.5;
+                let gy = (y as f32 + 0.5) / self.step as f32 - 0.5;
+                let (x0, y0) = (gx.floor() as isize, gy.floor() as isize);
+                let (tx, ty) = (gx - x0 as f32, gy - y0 as f32);
+                out[y * f.w + x] = (at(x0, y0) * (1.0 - tx) + at(x0 + 1, y0) * tx) * (1.0 - ty)
+                    + (at(x0, y0 + 1) * (1.0 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
+            }
+        }
+        blur(&plane_from(f.w, f.h, out), sigma).data
+    }
+
+    /// 4-connected groups of tiles marked `on`.
+    fn groups(&self, on: &[bool]) -> Vec<Vec<usize>> {
+        let mut seen = vec![false; on.len()];
+        let mut out = Vec::new();
+        for start in 0..on.len() {
+            if !on[start] || seen[start] {
+                continue;
+            }
+            let mut g = Vec::new();
+            let mut stack = vec![start];
+            seen[start] = true;
+            while let Some(t) = stack.pop() {
+                g.push(t);
+                let (x, y) = (t % self.tw, t / self.tw);
+                let mut push = |nx: usize, ny: usize| {
+                    let j = ny * self.tw + nx;
+                    if on[j] && !seen[j] {
+                        seen[j] = true;
+                        stack.push(j);
+                    }
+                };
+                if x > 0 {
+                    push(x - 1, y);
+                }
+                if x + 1 < self.tw {
+                    push(x + 1, y);
+                }
+                if y > 0 {
+                    push(x, y - 1);
+                }
+                if y + 1 < self.th {
+                    push(x, y + 1);
+                }
+            }
+            out.push(g);
+        }
+        out
+    }
+}
+
+/// A pixel that should be grey (or near it) under good white balance: mid-level, low
+/// saturation, not skin, not a pale bright sky. Only these show a cast.
+pub(crate) fn neutral_candidate(p: &[u8; 4]) -> bool {
+    let (r, g, b) = (p[0] as f32, p[1] as f32, p[2] as f32);
+    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+    (22.0..=190.0).contains(&y) && mx > 0.0 && (mx - mn) / mx < 0.40
+}
+
+/// Where a grey pixel's colour leans: (warm − cool, green − magenta), in log ratios
+/// (0.1 ≈ 10 %).
+#[inline]
+pub(crate) fn lean(p: &[u8; 4]) -> (f32, f32) {
+    let (r, g, b) = (
+        (p[0] as f32 + 4.0).ln(),
+        (p[1] as f32 + 4.0).ln(),
+        (p[2] as f32 + 4.0).ln(),
+    );
+    (r - b, g - 0.5 * (r + b))
+}
+
+/// The mean lean of the near-grey pixels of `img` weighted by `w` (and their weight).
+pub(crate) fn cast_of(img: &[[u8; 4]], w: &[f64], cand: &[bool]) -> (f64, f64, f64) {
+    let (mut su, mut sv, mut sw) = (0.0, 0.0, 0.0);
+    for ((p, &wt), &c) in img.iter().zip(w).zip(cand) {
+        if c && wt > 0.0 {
+            let (u, v) = lean(p);
+            su += wt * u as f64;
+            sv += wt * v as f64;
+            sw += wt;
+        }
+    }
+    if sw <= 0.0 {
+        (0.0, 0.0, 0.0)
+    } else {
+        (su / sw, sv / sw, sw)
+    }
+}
+
+/// Local colour casts: tiles whose near-grey pixels lean the same way, clearly more than the
+/// photo as a whole, in a group of at least 6 % of the frame.
+fn detect_casts(f: &Frame8, img: &[[u8; 4]], out: &mut Detection) {
+    let g = Grid::new(f);
+    let nt = g.tw * g.th;
+    let mut lean_t = vec![None; nt];
+    let mut level = vec![0f64; nt];
+    let mut all = Vec::new();
+    for (t, slot) in lean_t.iter_mut().enumerate() {
+        let (mut su, mut sv, mut n, mut tot) = (0f32, 0f32, 0usize, 0usize);
+        for i in g.pixels(f, t) {
+            tot += 1;
+            level[t] += srgb_to_linear(f.l[i] as f64);
+            if neutral_candidate(&img[i]) && !f.skin[i] {
+                let (u, v) = lean(&img[i]);
+                su += u;
+                sv += v;
+                n += 1;
+            }
+        }
+        level[t] /= tot.max(1) as f64;
+        if tot > 0 && n * 4 >= tot {
+            let l = (su / n as f32, sv / n as f32);
+            *slot = Some(l);
+            all.push(l);
+        }
+    }
+    if all.len() < nt / 4 {
+        return;
+    }
+    // The reference: true grey when a good part of the photo's greys already are grey (the
+    // white balance is right there, so leaning areas are the casts); otherwise what most of its
+    // greys do (a deliberately warm or cool photo keeps its mood).
+    let near_grey = all
+        .iter()
+        .filter(|l| l.0.abs() < 0.06 && l.1.abs() < 0.05)
+        .count();
+    let (ref_u, ref_v) = if near_grey as f64 >= 0.3 * all.len() as f64 {
+        (0.0, 0.0)
+    } else {
+        (
+            quantile_f32(&all.iter().map(|l| l.0).collect::<Vec<_>>(), 0.5),
+            quantile_f32(&all.iter().map(|l| l.1).collect::<Vec<_>>(), 0.5),
+        )
+    };
+    let class = |l: (f32, f32)| -> Option<DefectKind> {
+        let (du, dv) = (l.0 - ref_u, l.1 - ref_v);
+        // green/magenta leans are left alone: from pixels they are mostly foliage bounce or
+        // painted surfaces, and a phone's white balance already handles fluorescent light
+        // Only the blue of open shade is treated as a defect. Warm light (lamps, golden hour)
+        // is nearly always wanted mood, and a warm-looking area is far more often brown
+        // things (wood, rock, earth) than a cast. Teal and cyan things lean green as well as
+        // blue, so the lean has to be almost purely blue.
+        (du <= -0.12 && du.abs() >= 2.5 * dv.abs()).then_some(DefectKind::CoolCast)
+    };
+    // the level of the light the reference greys sit in
+    let ref_tiles: Vec<f32> = (0..nt)
+        .filter(|&t| lean_t[t].is_some_and(|l| class(l).is_none()))
+        .map(|t| level[t] as f32)
+        .collect();
+    let ref_level = quantile_f32(&ref_tiles, 0.5) as f64;
+    let mut painted = false;
+    for kind in [DefectKind::CoolCast] {
+        let mut on: Vec<bool> = lean_t
+            .iter()
+            .map(|l| l.and_then(class) == Some(kind))
+            .collect();
+        // tiles with too little grey to read (a red flower, a green bush) belong to the area
+        // around them when it is in the same light
+        let seed = on.clone();
+        for t in 0..nt {
+            if lean_t[t].is_some() {
+                continue;
+            }
+            let (x, y) = (t % g.tw, t / g.tw);
+            let mut n = 0;
+            if x > 0 && seed[t - 1] {
+                n += 1;
+            }
+            if x + 1 < g.tw && seed[t + 1] {
+                n += 1;
+            }
+            if y > 0 && seed[t - g.tw] {
+                n += 1;
+            }
+            if y + 1 < g.th && seed[t + g.tw] {
+                n += 1;
+            }
+            on[t] = n >= 2;
+        }
+        let mut keep = vec![false; nt];
+        let mut strength = 0.0f64;
+        let mut tiles = 0usize;
+        for grp in g.groups(&on) {
+            if (grp.len() as f64) < 0.08 * nt as f64 {
+                continue;
+            }
+            // A cast comes with different light: shade is darker than sun, a lamp-lit corner
+            // brighter or darker than the window-lit room. An area as bright as the rest that
+            // simply leans blue or beige is most likely painted that colour.
+            let glevel = grp.iter().map(|&t| level[t]).sum::<f64>() / grp.len() as f64;
+            let stops = (glevel.max(1e-6) / ref_level.max(1e-6)).log2();
+            // Open shade is at least ~0.7 stop darker than the sunlit rest. Sky (blue and
+            // bright) and pale painted walls (same light) are not.
+            let light_changes = stops <= -0.7;
+            // Shade falls over whatever is there (wall, plants, path, a white chair), so the
+            // area holds many colours, all pushed blue. One painted thing in the shadows (teal
+            // shutters, a blue door) is a single colour.
+            let (mut su, mut sv, mut su2, mut sv2, mut np) = (0f64, 0f64, 0f64, 0f64, 0f64);
+            for &t in &grp {
+                for i in g.pixels(f, t) {
+                    if (15.0..=235.0).contains(&f.l[i]) {
+                        let (u, v) = lean(&img[i]);
+                        let (u, v) = (u as f64, v as f64);
+                        su += u;
+                        sv += v;
+                        su2 += u * u;
+                        sv2 += v * v;
+                        np += 1.0;
+                    }
+                }
+            }
+            let variety = if np > 0.0 {
+                ((su2 / np - (su / np).powi(2)).max(0.0) + (sv2 / np - (sv / np).powi(2)).max(0.0))
+                    .sqrt()
+            } else {
+                0.0
+            };
+            // and the area really is blue, not just less warm than a beige wall next to it
+            let lean_tiles: Vec<f32> = grp.iter().filter_map(|&t| lean_t[t].map(|l| l.0)).collect();
+            let blue = !lean_tiles.is_empty()
+                && lean_tiles.iter().sum::<f32>() / (lean_tiles.len() as f32) <= -0.05;
+            if ref_tiles.len() < 4 || !light_changes || variety < 0.12 || !blue {
+                painted = true;
+                continue;
+            }
+            for &t in &grp {
+                keep[t] = true;
+                let l = lean_t[t].unwrap_or_default();
+                strength += ((l.0 - ref_u).powi(2) + (l.1 - ref_v).powi(2)).sqrt() as f64;
+                tiles += 1;
+            }
+        }
+        // a cast over most of the photo is the white balance's job, not a local repair
+        if tiles == 0 || tiles as f64 > 0.6 * nt as f64 {
+            continue;
+        }
+        let map = g.map(f, &keep, 0.03 * f.long());
+        // speculars and deep blacks carry no colour worth moving
+        let alpha: Vec<f32> = map
+            .iter()
+            .zip(&f.l)
+            .map(|(m, &l)| {
+                (m * 1.4).min(1.0) * smooth(6.0, 18.0, l) * (1.0 - smooth(225.0, 250.0, l))
+            })
+            .collect();
+        let severity = (strength / tiles as f64 / 0.25).min(1.0);
+        out.found.push(Found {
+            kind,
+            alpha,
+            severity,
+        });
+    }
+    if painted {
+        out.kept
+            .push("colour leaning areas in the same light (likely their own colour): kept");
+    }
+}
+
+/// Haze: tiles with structure whose blacks are lifted and contrast flattened (a veil), clearly
+/// more than the clear parts of the photo; smooth sky is not haze.
+fn detect_haze(f: &Frame8, img: &[[u8; 4]], out: &mut Detection) {
+    let g = Grid::new(f);
+    let nt = g.tw * g.th;
+    let mut dark = vec![0f32; nt];
+    let mut mean_l = vec![0f32; nt];
+    let mut hazy = vec![false; nt];
+    let mut sky = vec![false; nt];
+    let mut clear = Vec::new();
+    let mut clear_y = Vec::new();
+    let lp = plane_from(f.w, f.h, f.l.clone());
+    let soft = blur(&lp, 1.0);
+    for t in 0..nt {
+        let mut fine = 0f32;
+        let mut mins = Vec::new();
+        let mut ls = Vec::new();
+        let mut sat = 0f32;
+        for i in g.pixels(f, t) {
+            let p = img[i];
+            let (mx, mn) = (
+                p[0].max(p[1]).max(p[2]) as f32,
+                p[0].min(p[1]).min(p[2]) as f32,
+            );
+            mins.push(mn);
+            ls.push(f.l[i]);
+            sat += if mx > 0.0 { (mx - mn) / mx } else { 0.0 };
+            fine += (f.l[i] - soft.data[i]).abs();
+        }
+        let sat = sat / ls.len().max(1) as f32;
+        let fine = fine / ls.len().max(1) as f32;
+        if ls.len() < 8 {
+            continue;
+        }
+        let mean = ls.iter().sum::<f32>() / ls.len() as f32;
+        mean_l[t] = mean;
+        let sd = (ls.iter().map(|l| (l - mean).powi(2)).sum::<f32>() / ls.len() as f32).sqrt();
+        let dc = quantile_f32(&mins, 0.05);
+        let spread = quantile_f32(&ls, 0.95) - quantile_f32(&ls, 0.05);
+        dark[t] = dc;
+        // sky: smooth (blue sky, haze-free cloud) or very bright
+        if (sd < 6.0 && fine < 1.0 && mean > 90.0) || mean > 235.0 {
+            sky[t] = true;
+            continue;
+        }
+        // A veil lifts the blacks, flattens contrast and washes colour out; there is still fine
+        // structure under it (tree lines, ridges, buildings), which clouds mostly lack.
+        if dc >= 60.0
+            && spread < 80.0
+            && fine >= 1.3
+            && sat < 0.20
+            && (60.0..=210.0).contains(&mean)
+        {
+            hazy[t] = true;
+        } else if dc < 45.0 {
+            clear.push(dc);
+            clear_y.push((t / g.tw) as f32);
+        }
+    }
+    // a veil over everything is Smart Auto's global Dehaze; here the foreground must be clear,
+    // and there must be a sky for the distance to lie under
+    let sky_tiles = sky.iter().filter(|&&b| b).count();
+    if (clear.len() as f64) < 0.2 * nt as f64 || (sky_tiles as f64) < 0.05 * nt as f64 {
+        return;
+    }
+    let clear_dc = quantile_f32(&clear, 0.5);
+    let mut keep = vec![false; nt];
+    let (mut tiles, mut veil) = (0usize, 0.0f64);
+    for grp in g.groups(&hazy) {
+        if (grp.len() as f64) < 0.05 * nt as f64 {
+            continue;
+        }
+        let gdc = grp.iter().map(|&t| dark[t]).sum::<f32>() / grp.len() as f32;
+        if gdc < clear_dc + 25.0 {
+            continue;
+        }
+        // Haze is distance: the veiled part lies above the clear foreground and meets the sky
+        // (or the top of the frame). A pale wall, a face or a misty foreground does not.
+        let gy = grp.iter().map(|&t| (t / g.tw) as f32).sum::<f32>() / grp.len() as f32;
+        let meets_sky = grp.iter().any(|&t| {
+            let (x, y) = (t % g.tw, t / g.tw);
+            (y > 0 && sky[t - g.tw]) || (x > 0 && sky[t - 1]) || (x + 1 < g.tw && sky[t + 1])
+        });
+        if gy >= quantile_f32(&clear_y, 0.5) || !meets_sky {
+            continue;
+        }
+        // hazy land is darker than the sky it meets; clouds (also soft, pale and textured)
+        // are as bright as their sky or brighter
+        let mut sky_l = Vec::new();
+        let mut grp_l = Vec::new();
+        for &t in &grp {
+            let (x, y) = (t % g.tw, t / g.tw);
+            for n in [
+                (y > 0).then(|| t - g.tw),
+                (x > 0).then(|| t - 1),
+                (x + 1 < g.tw).then(|| t + 1),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if sky[n] {
+                    sky_l.push(mean_l[n]);
+                }
+            }
+            grp_l.push(mean_l[t]);
+        }
+        if grp_l.iter().sum::<f32>() / (grp_l.len() as f32) > quantile_f32(&sky_l, 0.5) - 10.0 {
+            continue;
+        }
+        for &t in &grp {
+            keep[t] = true;
+        }
+        tiles += grp.len();
+        veil += grp.len() as f64 * (gdc - clear_dc) as f64;
+    }
+    if tiles == 0 || tiles as f64 > 0.7 * nt as f64 {
+        return;
+    }
+    let map = g.map(f, &keep, 0.03 * f.long());
+    let alpha: Vec<f32> = map
+        .iter()
+        .zip(&f.l)
+        .map(|(m, &l)| (m * 1.4).min(1.0) * (1.0 - smooth(232.0, 250.0, l)))
+        .collect();
+    let severity = (veil / tiles as f64 / 80.0).min(1.0);
+    out.found.push(Found {
+        kind: DefectKind::Haze,
+        alpha,
+        severity,
+    });
+}
+
 /// Every defect on one analysis render (`img`, `w × h`, display-referred sRGB).
 pub fn detect(
     img: &[[u8; 4]],
@@ -621,6 +1067,8 @@ pub fn detect(
         .find(|d| d.kind == DefectKind::DarkAreas)
         .map(|d| d.alpha.clone());
     detect_noisy_shadows(&f, noise, lifted, dark.as_deref(), &mut out);
+    detect_casts(&f, img, &mut out);
+    detect_haze(&f, img, &mut out);
     out
 }
 
@@ -826,6 +1274,63 @@ fn tune_dark(
     Some(a)
 }
 
+/// Blue shade: local Temp until the area's greys lean at most 35 % as much as before against
+/// the rest of the photo (a little of the shade's coolness stays).
+fn tune_cast(
+    lean_now: &dyn Fn(&LocalAdjustments) -> (f64, f64),
+    reference: (f64, f64),
+    notes: &mut Vec<&'static str>,
+) -> Option<LocalAdjustments> {
+    let start = lean_now(&LocalAdjustments::default());
+    let du0 = start.0 - reference.0;
+    let mut a = LocalAdjustments::default();
+    if du0.abs() >= 0.05 {
+        // warm area → cool it (negative Temp), and the reverse
+        let sign = if du0 > 0.0 { -1.0 } else { 1.0 };
+        let temp = |k: f64| LocalAdjustments {
+            temp: (sign * 60.0 * k).round() + 0.0,
+            ..a
+        };
+        let k =
+            smallest_reaching(|k| (lean_now(&temp(k)).0 - reference.0).abs() <= 0.35 * du0.abs());
+        a = temp(k);
+    }
+    if a.temp == 0.0 && a.tint == 0.0 {
+        return None;
+    }
+    notes.push("warmed the blue shade toward the rest of the photo");
+    Some(a)
+}
+
+/// Haze: local Dehaze until the area's blacks come at least half way down to the clear parts'
+/// blacks, without darkening the area by more than 25 levels.
+fn tune_haze(
+    measure: &dyn Fn(&LocalAdjustments) -> RegionStats,
+    before: &RegionStats,
+    rest: &RegionStats,
+    notes: &mut Vec<&'static str>,
+) -> Option<LocalAdjustments> {
+    let goal = before.p10 - 0.5 * (before.p10 - rest.p10).max(0.0);
+    if before.p10 - goal < 4.0 {
+        return None;
+    }
+    let dh = |k: f64| LocalAdjustments {
+        dehaze: (40.0 * k).round() + 0.0,
+        ..Default::default()
+    };
+    let k = smallest_reaching(|k| measure(&dh(k)).p10 <= goal);
+    let keep = largest_passing(|x| measure(&dh(k * x)).median >= before.median - 25.0);
+    if keep < 1.0 {
+        notes.push("held back to keep the area bright");
+    }
+    let a = dh(k * keep);
+    if a.dehaze == 0.0 {
+        return None;
+    }
+    notes.push("cleared the haze");
+    Some(a)
+}
+
 /// Auto Repair for the photograph `src` (linear; the full preview is best: noise is measured on
 /// it) as `s` edits it. Earlier repairs in `s` are ignored and replaced; the returned masks take
 /// ids from the first id `s` has free once they are gone.
@@ -949,6 +1454,29 @@ pub fn auto_repair(src: &Rgb32f, info: &SourceInfo, s: &DevelopSettings) -> Auto
                         &report.noise,
                         &mut notes,
                     )
+                }
+                DefectKind::CoolCast => {
+                    let cand: Vec<bool> = before_img.iter().map(neutral_candidate).collect();
+                    let rest_w: Vec<f64> = alpha.iter().map(|a| (1.0 - a).max(0.0)).collect();
+                    let (ru, rv, rw) = cast_of(&before_img, &rest_w, &cand);
+                    let core: Vec<f64> = alpha
+                        .iter()
+                        .map(|&a| if a > 0.5 { a } else { 0.0 })
+                        .collect();
+                    if rw <= 0.0 || cast_of(&before_img, &core, &cand).2 <= 0.0 {
+                        None
+                    } else {
+                        let lean_now = |a: &LocalAdjustments| {
+                            let (u, v, _) = cast_of(&render_with(a), &core, &cand);
+                            (u, v)
+                        };
+                        tune_cast(&lean_now, (ru, rv), &mut notes)
+                    }
+                }
+                DefectKind::Haze => {
+                    let rest_w: Vec<f64> = alpha.iter().map(|a| (1.0 - a).max(0.0)).collect();
+                    let rest = region_stats(&before_img, &rest_w);
+                    tune_haze(&measure, &before, &rest, &mut notes)
                 }
                 DefectKind::NoisyShadows => {
                     notes.push("reduced noise in lifted shadows");
@@ -1331,6 +1859,163 @@ mod tests {
         assert_eq!(
             again.masks.iter().map(|m| m.id).collect::<Vec<_>>(),
             first.masks.iter().map(|m| m.id).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_blue_shaded_area_is_a_cast_but_a_blue_sky_is_not() {
+        let (w, h) = (224, 168);
+        // grey wall in sun on the left, the same wall in open shade (blue) on the right
+        // a scene of grey wall, red flowers and green leaves; the right half in open shade
+        let scene = |x: usize, y: usize| -> [f32; 3] {
+            let t = texture(x, y) as f32 * 2.0;
+            match (x / 18 + y / 14) % 3 {
+                0 => [150.0 + t, 150.0 + t, 150.0 + t],
+                1 => [170.0 + t, 70.0 + t, 60.0 + t],
+                _ => [80.0 + t, 140.0 + t, 70.0 + t],
+            }
+        };
+        let shade = frame(w, h, |x, y| {
+            let p = scene(x, y);
+            if x < 112 {
+                [p[0] as u8, p[1] as u8, p[2] as u8]
+            } else {
+                [
+                    (p[0] * 0.55) as u8,
+                    (p[1] * 0.62) as u8,
+                    (p[2] * 0.78).min(255.0) as u8,
+                ]
+            }
+        });
+        let d = detect(&shade, w, h, None, &NoiseEstimate::default(), false);
+        let c = d
+            .found
+            .iter()
+            .find(|f| f.kind == DefectKind::CoolCast)
+            .expect("cool cast found");
+        assert!(c.alpha[80 * w + 190] > 0.7, "the shade");
+        assert!(c.alpha[80 * w + 30] < 0.05, "the sunlit wall");
+        // a saturated blue sky over grey ground: colour, not a cast
+        let sky = frame(w, h, |x, y| {
+            if y < 70 {
+                [70, 140, 235]
+            } else {
+                let v = (120 + texture(x, y) * 2) as u8;
+                [v, v, v]
+            }
+        });
+        let d = detect(&sky, w, h, None, &NoiseEstimate::default(), false);
+        assert!(d.found.iter().all(|f| f.kind != DefectKind::CoolCast));
+        // a pale blue wall in the same light as the grey one: its own colour
+        let painted = frame(w, h, |x, y| {
+            let t = texture(x, y) * 2;
+            if x < 140 {
+                let v = (150 + t) as u8;
+                [v, v, v]
+            } else {
+                [(138 + t) as u8, (148 + t) as u8, (172 + t) as u8]
+            }
+        });
+        let d = detect(&painted, w, h, None, &NoiseEstimate::default(), false);
+        assert!(d.found.iter().all(|f| f.kind != DefectKind::CoolCast));
+        // the whole photo blue: white balance's job
+        let all_blue = frame(w, h, |x, y| {
+            let t = texture(x, y) * 2;
+            [(88 + t) as u8, (100 + t) as u8, (128 + t) as u8]
+        });
+        let d = detect(&all_blue, w, h, None, &NoiseEstimate::default(), false);
+        assert!(d.found.iter().all(|f| f.kind != DefectKind::CoolCast));
+    }
+
+    #[test]
+    fn distant_haze_is_found_but_smooth_sky_and_clear_land_are_not() {
+        let (w, h) = (224, 168);
+        let img = frame(w, h, |x, y| {
+            let t = texture(x, y);
+            if y < 40 {
+                [200, 215, 235] // smooth sky
+            } else if y < 90 {
+                // hazy distant hills: lifted blacks, flat contrast, some structure
+                let v = (160 + t * 2) as i32;
+                [(v - 8) as u8, v as u8, (v + 10) as u8]
+            } else {
+                // clear foreground: deep blacks and strong texture
+                let v = (70 + t * 9) as i32;
+                [(v + 10) as u8, (v + 20) as u8, (v - 10).max(0) as u8]
+            }
+        });
+        let d = detect(&img, w, h, None, &NoiseEstimate::default(), false);
+        let hz = d
+            .found
+            .iter()
+            .find(|f| f.kind == DefectKind::Haze)
+            .expect("haze found");
+        assert!(hz.alpha[65 * w + 112] > 0.6, "the hills");
+        assert!(hz.alpha[150 * w + 112] < 0.05, "the foreground");
+        assert!(hz.alpha[8 * w + 112] < 0.3, "the sky");
+    }
+
+    #[test]
+    fn haze_and_shade_repairs_move_the_right_sliders() {
+        // shade: right half bluish greys
+        let lin = |v: f32| {
+            let x = v / 255.0;
+            if x <= 0.04045 {
+                x / 12.92
+            } else {
+                ((x + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let shade = Rgb32f::from_fn(320, 240, |x, y| {
+            let t = texture(x, y) as f32 * 2.0;
+            let p = match (x / 26 + y / 20) % 3 {
+                0 => [150.0 + t, 150.0 + t, 150.0 + t],
+                1 => [170.0 + t, 70.0 + t, 60.0 + t],
+                _ => [80.0 + t, 140.0 + t, 70.0 + t],
+            };
+            if x < 200 {
+                [lin(p[0]), lin(p[1]), lin(p[2])]
+            } else {
+                [
+                    lin(p[0] * 0.55),
+                    lin(p[1] * 0.62),
+                    lin((p[2] * 0.78).min(255.0)),
+                ]
+            }
+        });
+        let r = auto_repair(&shade, &SourceInfo::default(), &DevelopSettings::default());
+        let c = r
+            .report
+            .defects
+            .iter()
+            .find(|d| d.kind == DefectKind::CoolCast)
+            .expect("repaired");
+        assert!(c.adjust.temp > 10.0, "warmed: {:?}", c.adjust);
+        let haze = Rgb32f::from_fn(320, 240, |x, y| {
+            let t = texture(x, y) as f32;
+            if y < 55 {
+                [lin(200.0), lin(215.0), lin(235.0)]
+            } else if y < 130 {
+                let v = 160.0 + t * 2.0;
+                [lin(v - 8.0), lin(v), lin(v + 10.0)]
+            } else {
+                let v = 70.0 + t * 9.0;
+                [lin(v + 10.0), lin(v + 20.0), lin((v - 10.0).max(0.0))]
+            }
+        });
+        let r = auto_repair(&haze, &SourceInfo::default(), &DevelopSettings::default());
+        let hz = r
+            .report
+            .defects
+            .iter()
+            .find(|d| d.kind == DefectKind::Haze)
+            .expect("repaired");
+        assert!(
+            hz.adjust.dehaze > 5.0 && hz.after.p10 < hz.before.p10 - 3.0,
+            "{:?} {:?} → {:?}",
+            hz.adjust,
+            hz.before,
+            hz.after
         );
     }
 

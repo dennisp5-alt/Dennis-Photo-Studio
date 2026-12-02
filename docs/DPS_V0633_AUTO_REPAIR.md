@@ -70,3 +70,23 @@ Detail to be automatic again. One-tap Smart Auto (`develop.auto`) now also runs 
 does). Auto Repair sees the photo with them applied, and its local Noise is eased by up to half
 when global luminance NR is on. Smart Auto's message now leads with the repairs ("Repaired
 highlights, noise") because the two-line message cut them off, then tone, then Effects/Detail.
+
+## beta.3 (2 Dec 2026): blue shade and haze
+Dennis asked to add plan items 4 and 5 (local colour casts, haze). Both are deliberately strict —
+on the 17 clean test photos they now find nothing; on damaged copies they find 4/17 shade and
+3/17 haze (the synthetic damage is crude; real-photo tuning is next).
+- **Blue shade** (`cool_cast`): 16-tile grid; per tile the mean lean (log R−B, log G−(R+B)/2) of
+  near-grey pixels (luma 22–190, sat < 0.40, not skin). Reference = true grey if ≥ 30 % of
+  tiles are already grey, else the median. A cast tile leans ≥ 0.12 blue and ≥ 2.5× more blue
+  than green/magenta; unreadable tiles join when ≥ 2 neighbours are cast. Group ≥ 8 % of tiles,
+  ≤ 60 %; it must be ≥ 0.7 stop darker than the reference tiles (different light), hold many
+  colours (lean σ ≥ 0.12; one painted teal shutter is rejected) and be blue outright (mean lean
+  ≤ −0.05, not just less warm than a beige wall). Repair: local Temp up to +60 until the lean
+  is ≤ 35 % of what it was. Warm casts and green/magenta were tried and dropped: on the test set
+  they were brown rock, wood and painted surfaces far more often than light.
+- **Haze**: tiles with dark channel (5th pct of min RGB) ≥ 60, spread < 80, fine detail ≥ 1.3,
+  saturation < 0.20, luma 60–210. Needs ≥ 20 % clear tiles (dark channel < 45) and ≥ 5 % sky
+  tiles (smooth or very bright); the hazy group must lie above the clear tiles' median row,
+  touch sky, be ≥ 25 levels more veiled than the clear parts and ≥ 10 levels darker than the sky
+  it meets (clouds were the main false positive). Repair: local Dehaze up to 40 until the area's
+  p10 comes half way to the clear parts', never darkening it by > 25 levels.

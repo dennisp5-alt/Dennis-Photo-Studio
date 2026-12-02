@@ -1,7 +1,7 @@
 //! Auto Repair A/B (LumaWorks v0.6.33): for each photograph, side by side —
 //! the original, Smart Auto as the one-tap command applies it, Smart Auto plus
 //! Auto Repair, and the defect map (red: blown highlights, blue: dark areas,
-//! green: noisy shadows) over a grey copy.
+//! green: noisy shadows, yellow: blue shade, purple: haze) over a grey copy.
 //!
 //! usage: auto_repair_compare <input dir> <output dir> [--defects]
 //! `--defects` also makes three damaged copies of every input — backlit
@@ -76,10 +76,36 @@ fn damaged(name: &str, src: &Rgb32f) -> Vec<(String, Rgb32f)> {
         }
         o
     });
+    // open shade over the left 40 %: a stop darker and bluer
+    let w = src.width as f32;
+    let shade = Rgb32f::from_fn(src.width, src.height, |x, y| {
+        let t = 1.0 - ((x as f32 / w - 0.35) / 0.1).clamp(0.0, 1.0);
+        let p = src.data[y * src.width + x];
+        let k = 2f32.powf(-1.0 * t);
+        [
+            p[0] * k * (1.0 - 0.18 * t),
+            p[1] * k,
+            (p[2] * k * (1.0 + 0.25 * t)).min(1.0),
+        ]
+    });
+    // a veil over the top 45 % (distance), fading out toward the foreground
+    let haze = Rgb32f::from_fn(src.width, src.height, |x, y| {
+        let t = 1.0 - ((y as f32 / h - 0.35) / 0.15).clamp(0.0, 1.0);
+        let p = src.data[y * src.width + x];
+        let air = [0.50, 0.55, 0.64];
+        let m = 0.5 * t;
+        [
+            p[0] * (1.0 - m) + air[0] * m,
+            p[1] * (1.0 - m) + air[1] * m,
+            p[2] * (1.0 - m) + air[2] * m,
+        ]
+    });
     vec![
         (format!("{name}_backlit"), backlit),
         (format!("{name}_blown"), blown),
         (format!("{name}_darknoisy"), noisy),
+        (format!("{name}_shade"), shade),
+        (format!("{name}_haze"), haze),
     ]
 }
 
@@ -205,6 +231,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             {
                 Some(DefectKind::BlownHighlights) => [255.0, 60.0, 40.0],
                 Some(DefectKind::DarkAreas) => [60.0, 140.0, 255.0],
+                Some(DefectKind::CoolCast) => [240.0, 200.0, 40.0],
+                Some(DefectKind::Haze) => [200.0, 90.0, 255.0],
                 _ => [60.0, 230.0, 90.0],
             };
             let mut areq = req;
@@ -233,8 +261,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .defects
                 .iter()
                 .map(|d| format!(
-                    "[{} cov {:.2}: exp {:+.2} hi {} sh {} wh {} nr {} amt {} | median {:.0}->{:.0} clip {:.3}->{:.3}]",
-                    d.kind.label(), d.coverage, d.adjust.exposure, d.adjust.highlights, d.adjust.shadows, d.adjust.whites, d.adjust.noise, d.adjust.amount,
+                    "[{} cov {:.2}: exp {:+.2} hi {} sh {} wh {} nr {} t {} ti {} dh {} amt {} | median {:.0}->{:.0} clip {:.3}->{:.3}]",
+                    d.kind.label(), d.coverage, d.adjust.exposure, d.adjust.highlights, d.adjust.shadows, d.adjust.whites, d.adjust.noise, d.adjust.temp, d.adjust.tint, d.adjust.dehaze, d.adjust.amount,
                     d.before.median, d.after.median, d.before.white_clip, d.after.white_clip
                 ))
                 .collect::<Vec<_>>()

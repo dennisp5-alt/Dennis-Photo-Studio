@@ -3224,6 +3224,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 "blown_highlights" -> "blown highlights"
                 "dark_areas" -> "dark areas"
                 "noisy_shadows" -> "noisy shadows"
+                "cool_cast" -> "blue shade"
+                "haze" -> "haze"
                 else -> null
             }
         }
@@ -3239,6 +3241,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 "blown_highlights" -> "highlights"
                 "dark_areas" -> "dark areas"
                 "noisy_shadows" -> "noise"
+                "cool_cast" -> "blue shade"
+                "haze" -> "haze"
                 else -> null
             }
         }
