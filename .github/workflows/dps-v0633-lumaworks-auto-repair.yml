@@ -41,7 +41,7 @@ jobs:
           assert 'private var smartAutoBusy = false' in vm
           assert 'fun smartAutoWbStatus(' in vm and 'fun smartAutoSummary(' in vm
           g=Path('apps/lightcraft-android/android/gradle.properties').read_text()
-          assert 'lightcraft.version=0.6.33-beta.1' in g and 'lightcraft.versionCode=63301' in g
+          assert 'lightcraft.version=0.6.33-beta.2' in g and 'lightcraft.versionCode=63302' in g
           assert 'com.dennis.lumaworks.autofix.v0632' in Path(
               'apps/lightcraft-android/android/app/build.gradle.kts').read_text()
           m=Path('crates/engine/src/cmd/masks.rs').read_text()
@@ -54,7 +54,7 @@ jobs:
           r=Path('crates/pipeline/src/defect_repair.rs').read_text()
           assert 'pub fn auto_repair(' in r and 'pub fn estimate_noise(' in r
           assert 'defect_repair::auto_repair(' in e and '"develop.autoRepair"' in e
-          assert 'is_auto_repair(m)' in e
+          assert 'is_auto_repair(m)' in e and 'auto::auto_effects(&src,&info)' in e and 'auto::auto_detail(&full,&info)' in e
           assert 'fun runAutoRepair()' in vm and 'fun autoRepairSummary(' in vm
           assert 'vm.runAutoRepair()' in Path(
               'apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/ui/MaskTool.kt').read_text()
@@ -251,4 +251,4 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release create "$TAG" "LumaWorks-$V-arm64.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "LumaWorks $V — Auto Repair" \
-            --notes "Test build (installs over LumaWorks Auto Fix). Smart Auto now also repairs blown highlights, dark areas in shadow and noisy shadows with editable masks named Auto Repair. Masking › Create new mask › Auto Repair runs it on its own." 
+            --notes "Test build (installs over LumaWorks Auto Fix). Smart Auto sets Effects (texture, clarity) and Detail (noise reduction, sharpening) again, and repairs blown highlights, dark areas in shadow and noisy shadows with editable masks named Auto Repair. Masking › Create new mask › Auto Repair runs it on its own." 

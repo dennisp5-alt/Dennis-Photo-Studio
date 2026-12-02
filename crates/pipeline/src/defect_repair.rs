@@ -958,7 +958,12 @@ pub fn auto_repair(src: &Rgb32f, info: &SourceInfo, s: &DevelopSettings) -> Auto
                     })
                 }
             };
-            adjust.map(|a| (a, measure(&a)))
+            // global noise reduction (Auto Detail) already cleans part of it
+            let relief = 1.0 - 0.5 * (clean.detail.nr_luminance / 40.0).clamp(0.0, 1.0);
+            adjust.map(|mut a| {
+                a.noise = (a.noise * relief).round() + 0.0;
+                (a, measure(&a))
+            })
         };
         let Some((adjust, after)) = tuned else {
             work.masks.pop();

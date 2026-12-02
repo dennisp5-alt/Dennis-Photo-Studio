@@ -109,6 +109,17 @@ fn smart_auto_repairs_land_as_replaceable_masks_and_keep_the_persons_own() {
         unique.dedup();
         assert_eq!(ids.len(),unique.len());
     }
+    // Auto Effects and Auto Detail ride along in the same tap
+    let r=s.execute("develop.auto",&json!({})).unwrap();
+    let d=active_dev(&s);
+    assert_eq!(r["effects"]["texture"].as_f64(),Some(d.effects.texture));
+    assert_eq!(r["effects"]["clarity"].as_f64(),Some(d.effects.clarity));
+    assert_eq!(r["detail"]["nr_luminance"].as_f64(),Some(d.detail.nr_luminance));
+    assert_eq!(r["detail"]["sharpen_amount"].as_f64(),Some(d.detail.sharpen_amount));
+    s.execute("develop.set",&json!({"values":{"effects.texture":-37.0}})).unwrap();
+    let r=s.execute("develop.auto",&json!({"effects":false,"detail":false})).unwrap();
+    assert!(r["effects"].is_null() && r["detail"].is_null());
+    assert_eq!(active_dev(&s).effects.texture,-37.0,"left alone when asked");
     let before=repairs(&s);
     let r=s.execute("develop.auto",&json!({"repair":false})).unwrap();
     assert!(r["repair"].is_null());

@@ -61,3 +61,12 @@ recovered (kodim16, kodim03), backlit foregrounds lifted ~+1 EV, noisy shadows f
 3. More defects from the plan: local colour casts, haze in distant areas, purple fringing on
    high-contrast edges, banding in smooth skies, Samsung over-sharpening halos.
 4. A debug overlay switch that tints every repair mask at once (the A/B tool already draws it).
+
+## beta.2 (2 Dec 2026)
+Dennis tested beta.1 ("a few little issues but in general great") and asked for Effects and
+Detail to be automatic again. One-tap Smart Auto (`develop.auto`) now also runs the Auto Effects
+(texture, clarity) and Auto Detail (noise reduction, sharpening) analyses, in the same undo step
+(`{effects?, detail?}` default true; Detail analyses native pixels up to 24 MP, as its button
+does). Auto Repair sees the photo with them applied, and its local Noise is eased by up to half
+when global luminance NR is on. Smart Auto's message now leads with the repairs ("Repaired
+highlights, noise") because the two-line message cut them off, then tone, then Effects/Detail.

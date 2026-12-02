@@ -3197,11 +3197,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Auto Repair's masks are part of the same undo step; the Masking
                     // panel lists them so each can be checked, tweaked or deleted.
                     refreshMasks()
-                    val repaired = autoRepairSummary(result.optJSONObject("repair"))
+                    // Repairs first: the message shows two lines, and the slider list is long.
+                    val repaired = autoRepairShort(result.optJSONObject("repair"))
+                    val text = "Smart Auto • " + listOfNotNull(repaired, smartAutoSummary(result),
+                        smartAutoFinishSummary(result)).joinToString(" • ")
                     if (repaired == null) {
-                        say("Smart Auto • " + smartAutoSummary(result), brief = true)
+                        say(text, brief = true)
                     } else {
-                        say("Smart Auto • " + smartAutoSummary(result) + "\n" + repaired, actionLabel = "Show") {
+                        say(text, actionLabel = "Show") {
                             if (editor === ed && ed.tool != MainTool.MASKING) selectTool(MainTool.MASKING)
                         }
                     }
@@ -3226,6 +3229,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (names.isEmpty()) return null
         return "Auto Repair: " + names.joinToString(", ") + " (each is a mask you can adjust)"
+    }
+
+    /** Auto Repair's fixes in a few words for Smart Auto's message ("Repaired sky, shadows"). */
+    private fun autoRepairShort(repair: JSONObject?): String? {
+        val defects = repair?.optJSONArray("defects") ?: return null
+        val names = (0 until defects.length()).mapNotNull { i ->
+            when (defects.optJSONObject(i)?.optString("kind")) {
+                "blown_highlights" -> "highlights"
+                "dark_areas" -> "dark areas"
+                "noisy_shadows" -> "noise"
+                else -> null
+            }
+        }
+        return if (names.isEmpty()) null else "Repaired " + names.joinToString(", ")
+    }
+
+    /** What Smart Auto set in Effects and Detail (Auto Effects and Auto Detail ran with it). */
+    private fun smartAutoFinishSummary(result: JSONObject): String? {
+        val fx = result.optJSONObject("effects")
+        val dt = result.optJSONObject("detail")
+        val parts = mutableListOf<String>()
+        fun add(o: JSONObject?, key: String, label: String) {
+            val x = Math.round(o?.optDouble(key, 0.0) ?: 0.0).toInt()
+            if (x != 0) parts += "$label ${if (x > 0 && key != "nr_luminance" && key != "nr_color" && key != "sharpen_amount") "+$x" else "$x"}"
+        }
+        add(fx, "texture", "Texture")
+        add(fx, "clarity", "Clarity")
+        add(dt, "nr_luminance", "NR")
+        add(dt, "nr_color", "Colour NR")
+        add(dt, "sharpen_amount", "Sharpen")
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" • ")
     }
 
     /** Auto Repair on its own, on the photo as it is edited now (earlier repairs replaced). */

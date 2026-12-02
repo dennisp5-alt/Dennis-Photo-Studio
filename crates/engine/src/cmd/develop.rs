@@ -443,7 +443,7 @@ pub fn specs() -> Vec<CommandSpec> {
             })?;
             Ok(json!({"appliedSettings":proposed,"matchesPreview":true}))
         }),
-        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?: bool (default true): also run Auto Repair — local masks for blown highlights, dark areas and noisy shadows}", has_active, |s, p| {
+        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?, effects?, detail?: bool (each default true): also run Auto Repair (local masks for blown highlights, dark areas and noisy shadows), Auto Effects (texture, clarity) and Auto Detail (noise reduction, sharpening), all in one undo step}", has_active, |s, p| {
             let id=active(s,"develop.auto")?;
             let src=s.source_now(id,SourceLevel::Preview)
                 .map_err(|e|bad("develop.auto",e))?;
@@ -484,6 +484,33 @@ pub fn specs() -> Vec<CommandSpec> {
                 planned.wb.tint=report.tint;
             }
             let scene=lightcraft_pipeline::scene_auto::evaluate(&src,&info,&planned);
+            // Auto Effects and Auto Detail (v0.6.33-beta.2): the same analyses as their own
+            // buttons, so one tap sets the whole photo again.
+            let effects=p.get("effects").and_then(Value::as_bool).unwrap_or(true)
+                .then(||lightcraft_pipeline::auto::auto_effects(&src,&info));
+            let detail=if p.get("detail").and_then(Value::as_bool).unwrap_or(true) {
+                // as Auto Detail: native pixels when safe (fine noise vanishes in a preview)
+                let is_standard=s.catalog.photo(id)
+                    .is_some_and(|photo| u64::from(photo.width)*u64::from(photo.height)<=24_000_000);
+                let level=if is_standard {SourceLevel::Full} else {SourceLevel::Preview};
+                let full=s.source_now(id,level).map_err(|e|bad("develop.auto",e))?;
+                Some(lightcraft_pipeline::auto::auto_detail(&full,&info))
+            } else { None };
+            if let Some(a)=effects.as_ref() {
+                planned.effects.texture=a.texture;
+                planned.effects.clarity=a.clarity;
+            }
+            if let Some(a)=detail.as_ref() {
+                planned.detail.nr_luminance=a.nr_luminance;
+                planned.detail.nr_color=a.nr_color;
+                planned.detail.nr_detail=a.nr_detail;
+                planned.detail.nr_color_detail=a.nr_color_detail;
+                planned.detail.nr_color_smoothness=a.nr_color_smoothness;
+                planned.detail.sharpen_amount=a.sharpen_amount;
+                planned.detail.sharpen_radius=a.sharpen_radius;
+                planned.detail.sharpen_detail=a.sharpen_detail;
+                planned.detail.sharpen_masking=a.sharpen_masking;
+            }
             // Auto Repair (v0.6.33) looks at the photo exactly as Smart Auto leaves it, and
             // lands in the same undo step.
             let repair=p.get("repair").and_then(Value::as_bool).unwrap_or(true).then(||{
@@ -494,7 +521,23 @@ pub fn specs() -> Vec<CommandSpec> {
                 lightcraft_pipeline::defect_repair::auto_repair(&src,&info,&look)
             });
             let repair_masks=repair.as_ref().map(|r|r.masks.clone());
+            let (fx,dt)=(effects.clone(),detail.clone());
             edit(s,"develop.auto","Smart Auto",|d|{
+                if let Some(a)=fx {
+                    d.effects.texture=a.texture;
+                    d.effects.clarity=a.clarity;
+                }
+                if let Some(a)=dt {
+                    d.detail.nr_luminance=a.nr_luminance;
+                    d.detail.nr_color=a.nr_color;
+                    d.detail.nr_detail=a.nr_detail;
+                    d.detail.nr_color_detail=a.nr_color_detail;
+                    d.detail.nr_color_smoothness=a.nr_color_smoothness;
+                    d.detail.sharpen_amount=a.sharpen_amount;
+                    d.detail.sharpen_radius=a.sharpen_radius;
+                    d.detail.sharpen_detail=a.sharpen_detail;
+                    d.detail.sharpen_masking=a.sharpen_masking;
+                }
                 if let Some(masks)=repair_masks {
                     d.masks.retain(|m|!lightcraft_pipeline::defect_repair::is_auto_repair(m));
                     d.masks.extend(masks);
@@ -526,7 +569,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 Ok(())
             })?;
             Ok(json!({"tone":a,"toneAudit":tone_audit,"scene":scene,"whiteBalance":wb,
-                "repair":repair.map(|r|r.report),
+                "repair":repair.map(|r|r.report),"effects":effects,"detail":detail,
                 "manualWbPreserved":manual_wb,
                 "preservedWbMode":manual_wb.then(||d.wb.mode.label())}))
         }),
