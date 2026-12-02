@@ -950,6 +950,36 @@ fun NewMaskSheet(vm: AppViewModel, op: String?, onDismiss: () -> Unit) {
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Lc.sectionChosen))
         Spacer(Modifier.height(16.dp))
+        if (op == null) {
+            // Auto Repair: finds the photo's problem areas and makes one mask per repair.
+            Row(
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .height(47.7.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Lc.panelButton)
+                    .clickable(role = Role.Button) {
+                        onDismiss()
+                        vm.runAutoRepair()
+                    }
+                    .padding(start = 12.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LcIcon(LcIcon.SectionAuto, null, modifier = Modifier.size(24.dp), tint = Color(0xFFB8B8B8), size = 22.dp)
+                Spacer(Modifier.width(20.dp))
+                Text("Auto Repair", color = Lc.panelText, fontFamily = Inter, fontSize = 16.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Finds blown highlights, dark areas in shadow and noisy shadows, and fixes each with its own mask. Smart Auto runs it too.",
+                color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Spacer(Modifier.height(7.dp))
+            Box(Modifier.align(Alignment.CenterHorizontally).width(320.dp).height(2.dp).background(Lc.panelButtonBorder))
+            Spacer(Modifier.height(7.dp))
+        }
         listOf(maskKinds.take(3), maskKinds.drop(3).take(3), maskKinds.drop(6)).forEachIndexed { g, group ->
             if (g > 0) {
                 Spacer(Modifier.height(7.dp))

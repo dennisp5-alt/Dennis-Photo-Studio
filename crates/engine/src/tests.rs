@@ -95,6 +95,29 @@ fn smart_auto_preserves_manually_selected_wb_including_picked_neutral() {
 }
 
 #[test]
+fn smart_auto_repairs_land_as_replaceable_masks_and_keep_the_persons_own() {
+    let mut s=demo();
+    s.execute("mask.add",&json!({"kind":"radial","name":"Mine"})).unwrap();
+    let repairs=|s:&Session| active_dev(s).masks.iter().filter(|m|m.name.starts_with("Auto Repair")).count();
+    for _ in 0..2 {
+        let r=s.execute("develop.auto",&json!({})).unwrap();
+        let defects=r["repair"]["defects"].as_array().expect("repair report").len();
+        assert_eq!(repairs(&s),defects,"one mask per repair, earlier ones replaced");
+        assert!(active_dev(&s).masks.iter().any(|m|m.name=="Mine"),"the person's own mask is kept");
+        let ids:Vec<u32>=active_dev(&s).masks.iter().map(|m|m.id).collect();
+        let mut unique=ids.clone();
+        unique.dedup();
+        assert_eq!(ids.len(),unique.len());
+    }
+    let before=repairs(&s);
+    let r=s.execute("develop.auto",&json!({"repair":false})).unwrap();
+    assert!(r["repair"].is_null());
+    assert_eq!(repairs(&s),before,"Smart Auto without repair leaves the masks alone");
+    let r=s.execute("develop.autoRepair",&json!({})).unwrap();
+    assert_eq!(repairs(&s),r["defects"].as_array().unwrap().len());
+}
+
+#[test]
 fn guarded_wb_auto_keeps_its_correction_bounded() {
     let mut s=demo();
     let id=s.active().unwrap();

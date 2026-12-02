@@ -37,6 +37,7 @@ pub mod local;
 pub mod lut;
 pub mod masks;
 pub mod mask_auto;
+pub mod defect_repair;
 pub mod optics;
 pub mod output;
 pub mod profiles;

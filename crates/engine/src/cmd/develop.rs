@@ -443,7 +443,7 @@ pub fn specs() -> Vec<CommandSpec> {
             })?;
             Ok(json!({"appliedSettings":proposed,"matchesPreview":true}))
         }),
-        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{}", has_active, |s, _p| {
+        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?: bool (default true): also run Auto Repair — local masks for blown highlights, dark areas and noisy shadows}", has_active, |s, p| {
             let id=active(s,"develop.auto")?;
             let src=s.source_now(id,SourceLevel::Preview)
                 .map_err(|e|bad("develop.auto",e))?;
@@ -484,7 +484,21 @@ pub fn specs() -> Vec<CommandSpec> {
                 planned.wb.tint=report.tint;
             }
             let scene=lightcraft_pipeline::scene_auto::evaluate(&src,&info,&planned);
+            // Auto Repair (v0.6.33) looks at the photo exactly as Smart Auto leaves it, and
+            // lands in the same undo step.
+            let repair=p.get("repair").and_then(Value::as_bool).unwrap_or(true).then(||{
+                let mut look=planned.clone();
+                if look.effects.dehaze.abs()<0.001 && scene.dehaze>0.0 {
+                    look.effects.dehaze=scene.dehaze;
+                }
+                lightcraft_pipeline::defect_repair::auto_repair(&src,&info,&look)
+            });
+            let repair_masks=repair.as_ref().map(|r|r.masks.clone());
             edit(s,"develop.auto","Smart Auto",|d|{
+                if let Some(masks)=repair_masks {
+                    d.masks.retain(|m|!lightcraft_pipeline::defect_repair::is_auto_repair(m));
+                    d.masks.extend(masks);
+                }
                 d.light.exposure=a.exposure;
                 d.light.contrast=a.contrast;
                 d.light.highlights=a.highlights;
@@ -512,8 +526,24 @@ pub fn specs() -> Vec<CommandSpec> {
                 Ok(())
             })?;
             Ok(json!({"tone":a,"toneAudit":tone_audit,"scene":scene,"whiteBalance":wb,
+                "repair":repair.map(|r|r.report),
                 "manualWbPreserved":manual_wb,
                 "preservedWbMode":manual_wb.then(||d.wb.mode.label())}))
+        }),
+        cmd!("develop.autoRepair", "Auto Repair", ["Photo"], None, "{} — finds blown highlights, dark areas in shadow and noisy lifted shadows in the photo as it is edited now and repairs each with its own local mask (\"Auto Repair · …\"); earlier Auto Repair masks are replaced → {defects, noise, kept, guard_amount, replaced}", has_active, |s, _p| {
+            let id=active(s,"develop.autoRepair")?;
+            let src=s.source_now(id,SourceLevel::Preview)
+                .map_err(|e|bad("develop.autoRepair",e))?;
+            let info=s.source_info(id);
+            let d=s.develop_of(id).unwrap_or_default();
+            let repair=lightcraft_pipeline::defect_repair::auto_repair(&src,&info,&d);
+            let masks=repair.masks.clone();
+            edit(s,"develop.autoRepair","Auto Repair",|d|{
+                d.masks.retain(|m|!lightcraft_pipeline::defect_repair::is_auto_repair(m));
+                d.masks.extend(masks);
+                Ok(())
+            })?;
+            serde_json::to_value(&repair.report).map_err(|e|bad("develop.autoRepair",e.to_string()))
         }),
         cmd!("develop.autoDetail", "Auto Detail & Noise", ["Photo"], None, "{}", has_active, |s, _p| {
             let id=active(s,"develop.autoDetail")?;

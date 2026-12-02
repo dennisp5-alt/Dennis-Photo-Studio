@@ -236,7 +236,7 @@ pub fn region_stats(img: &[[u8; 4]], w: &[f64]) -> RegionStats {
 }
 
 /// Share of the mask (weighted) newly clipped white (`white`) or black in `after`.
-fn newly_clipped(before: &[[u8; 4]], after: &[[u8; 4]], w: &[f64], white: bool) -> f64 {
+pub(crate) fn newly_clipped(before: &[[u8; 4]], after: &[[u8; 4]], w: &[f64], white: bool) -> f64 {
     let (mut total, mut new) = (0.0, 0.0);
     for ((b, a), &k) in before.iter().zip(after).zip(w) {
         if k < 0.02 {
@@ -251,13 +251,13 @@ fn newly_clipped(before: &[[u8; 4]], after: &[[u8; 4]], w: &[f64], white: bool) 
     if total > 0.0 { new / total } else { 0.0 }
 }
 
-fn srgb_to_linear(v: f64) -> f64 {
+pub(crate) fn srgb_to_linear(v: f64) -> f64 {
     let x = (v / 255.0).clamp(1e-4, 1.0);
     if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
 }
 
 /// Smallest k in 0..=1 (to 1/32) for which `reached(k)`, or 1 when even 1 does not.
-fn smallest_reaching(mut reached: impl FnMut(f64) -> bool) -> f64 {
+pub(crate) fn smallest_reaching(mut reached: impl FnMut(f64) -> bool) -> f64 {
     if !reached(1.0) {
         return 1.0;
     }
@@ -270,7 +270,7 @@ fn smallest_reaching(mut reached: impl FnMut(f64) -> bool) -> f64 {
 }
 
 /// Largest k in 0..=1 (to 1/32) for which `ok(k)` (0 when none).
-fn largest_passing(mut ok: impl FnMut(f64) -> bool) -> f64 {
+pub(crate) fn largest_passing(mut ok: impl FnMut(f64) -> bool) -> f64 {
     if ok(1.0) {
         return 1.0;
     }

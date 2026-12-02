@@ -3194,11 +3194,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (ed.sub == "curve") refreshCurve()
                     requestView()
                     ed.wbAutoStatus = smartAutoWbStatus(result)
-                    say("Smart Auto • " + smartAutoSummary(result), brief = true)
+                    // Auto Repair's masks are part of the same undo step; the Masking
+                    // panel lists them so each can be checked, tweaked or deleted.
+                    refreshMasks()
+                    val repaired = autoRepairSummary(result.optJSONObject("repair"))
+                    if (repaired == null) {
+                        say("Smart Auto • " + smartAutoSummary(result), brief = true)
+                    } else {
+                        say("Smart Auto • " + smartAutoSummary(result) + "\n" + repaired, actionLabel = "Show") {
+                            if (editor === ed && ed.tool != MainTool.MASKING) selectTool(MainTool.MASKING)
+                        }
+                    }
                 }.onFailure { say(it.message) }
             } finally {
                 smartAutoBusy = false
             }
+        }
+    }
+
+    /** What Auto Repair fixed, in plain words ("Repaired: blown highlights, dark areas"),
+     * or null when it found nothing to repair. */
+    private fun autoRepairSummary(repair: JSONObject?): String? {
+        val defects = repair?.optJSONArray("defects") ?: return null
+        val names = (0 until defects.length()).mapNotNull { i ->
+            when (defects.optJSONObject(i)?.optString("kind")) {
+                "blown_highlights" -> "blown highlights"
+                "dark_areas" -> "dark areas"
+                "noisy_shadows" -> "noisy shadows"
+                else -> null
+            }
+        }
+        if (names.isEmpty()) return null
+        return "Auto Repair: " + names.joinToString(", ") + " (each is a mask you can adjust)"
+    }
+
+    /** Auto Repair on its own, on the photo as it is edited now (earlier repairs replaced). */
+    fun runAutoRepair() {
+        val ed = editor ?: return
+        val e = engine ?: return
+        viewModelScope.launch {
+            runCatching {
+                e.command {
+                    val result = JSONObject(execute("develop.autoRepair", "{}"))
+                    snapshot(ed.photoId) to result
+                }
+            }.onSuccess { (snapshot, result) ->
+                if (editor !== ed) return@onSuccess
+                ed.update(snapshot)
+                refreshMasks()
+                requestView()
+                val repaired = autoRepairSummary(result)
+                if (repaired == null) {
+                    val kept = result.optJSONArray("kept")?.optString(0)?.takeIf { it.isNotBlank() }
+                    say("Auto Repair • nothing to repair" + (kept?.let { " ($it)" } ?: ""), brief = true)
+                } else {
+                    say(repaired, actionLabel = "Show") {
+                        if (editor === ed && ed.tool != MainTool.MASKING) selectTool(MainTool.MASKING)
+                    }
+                }
+            }.onFailure { say(it.message) }
         }
     }
 

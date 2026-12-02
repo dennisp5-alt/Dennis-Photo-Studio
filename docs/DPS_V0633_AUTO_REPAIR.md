@@ -1,0 +1,63 @@
+# LumaWorks v0.6.33 — Auto Repair (handoff / resume notes)
+
+Branch: `experiment/lumaworks-v0.6.33-auto-repair` (from v0.6.32-beta.6 `3ea5261`).
+App: "LumaWorks Auto Fix", `com.dennis.lumaworks.autofix.v0632`, 0.6.33-beta.1 (63301),
+so it installs over the v0.6.32 betas.
+CI: `.github/workflows/dps-v0633-lumaworks-auto-repair.yml`. A push runs the wiring audit,
+the Auto Repair A/B (→ branch `eval/lumaworks-v0633-auto-repair`) and the pipeline tests;
+Run workflow also builds the ARM64 APK and publishes it as a GitHub pre-release
+(`lumaworks-v0.6.33-beta.1`, direct download link).
+
+## What it does
+Smart Auto sets the whole photo. Auto Repair then finds defective *areas* and repairs each with
+its own ordinary mask named `Auto Repair · …` (an Object segmentation: 128×128 logits over the
+oriented, uncropped image, which the renderer samples like Select Subject's). Each mask is
+visible and editable in Masking; running again replaces the earlier repair masks (never the
+person's own masks). One-tap Smart Auto runs it in the same undo step (`develop.auto
+{repair?: true}`); `develop.autoRepair` runs it alone (Masking › Create new mask › Auto Repair).
+
+Code: `crates/pipeline/src/defect_repair.rs` (detection is pure and unit-tested; tuning renders
+224 px proxies like `mask_auto`). Analysis render: current settings with geometry reset and the
+crop off, so render pixels map straight to normalized oriented coordinates (`Frame::norm_to_out`
+does the mapping; tested on a Rotate90 photo).
+
+### Defects
+- **Blown highlights**: 8-connected areas with a channel ≥ 250, ≥ 0.2 % of the frame, whose
+  surrounding ring has median luma ≥ 60 (lamps, Moon, fire in the dark are skipped); none if
+  > 40 % of the frame is clipped (high key / snow / backdrop). Map = area grown 2 % of the long
+  edge over the bright shoulder (luma 150–225). Repair: local Highlights to −85 until clip
+  ≤ 1.2 % and p99 ≤ 248, never darkening the area's median by more than 28 levels; Whites to −30
+  if still clipping.
+- **Dark areas**: in photos with p90 ≥ 150 (not low key / night: median < 50 and p90 < 140),
+  regions ≥ 2.5 % of the frame with local lightness < 62 and texture to show. Lightness is
+  max(luma, 0.75·max channel), so a saturated red hat is not "dark". Skipped: silhouettes
+  (near black, featureless); **dark things in good light** — any pixel ≥ 175 (or > 1 % ≥ 175)
+  inside the area's footprint (the area with its holes) means speculars/foam/catchlights, i.e.
+  the thing's own colour; **areas with skin tones** (≥ 10 % skin-coloured pixels in face-sized
+  blobs) — from pixels alone a person in shade and a darker-skinned person in good light look
+  alike, and lifting only skin pixels left a blotchy face (tried, rejected). People are left to
+  Smart Auto and Auto on Select Subject. A Select Subject mask, if present, gets the full repair
+  and the rest of a dark area 55 %. Repair: local Exposure toward min(rest median − 45, 88),
+  at most 1.1 EV × (1 − 0.5·noise score), no new clipping > 1.5 %; Shadows up to +45 if p10 < 28.
+- **Noisy shadows**: Immerkær noise estimate on the full preview (32 px tiles at shadow levels
+  14–100, at most 1600 tiles, 30th percentile so texture doesn't count), score = max(smooth(1, 4,
+  σ_luma), 0.8·smooth(1.5, 6, σ_chroma)). It caps the dark-area lift, adds local Noise
+  (12 + 48·score, scaled by the lift) to dark-area repairs, and when Smart Auto/the person already
+  lifted shadows (exposure > 0.35, Shadows > 20, curve shadows/darks > 8) and score ≥ 0.25, makes
+  its own shadow mask with Noise 10 + 45·score.
+- Frame-wide guard: all repairs together may add ≤ 0.6 % new white and black clipping; otherwise
+  every repair's Amount is scaled down by the same share.
+
+## Tested offline (2 Dec 2026)
+17 Kodak photos + three damaged copies each (backlit: foreground −2 EV under a +1 EV sky; blown
++1.6 EV; dark −1.8 EV with noise): no repairs on clean portraits (kodim04, kodim15), clouds
+recovered (kodim16, kodim03), backlit foregrounds lifted ~+1 EV, noisy shadows found (score
+0.73–0.98) with local NR, about 0.2–0.4 s per photo on the desktop at the 1600 px test size.
+
+## Next steps
+1. Dennis tests on his S23 Ultra photos (backlit, bright skies, night). Tune thresholds from that.
+2. Backlit people: use the app's person matte (MODNet, Kotlin `PortraitMatter`) to lift a whole
+   person evenly and gently when the scene is clearly backlit — same treatment for every skin tone.
+3. More defects from the plan: local colour casts, haze in distant areas, purple fringing on
+   high-contrast edges, banding in smooth skies, Samsung over-sharpening halos.
+4. A debug overlay switch that tints every repair mask at once (the A/B tool already draws it).
