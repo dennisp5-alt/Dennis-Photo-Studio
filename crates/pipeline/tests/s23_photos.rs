@@ -130,3 +130,50 @@ fn clean_photos_get_no_repairs() {
         }
     }
 }
+
+#[test]
+fn night_with_a_lit_foreground_keeps_its_dark_trees() {
+    // flash-lit grass under black sky: the trees are dark because it is night
+    for p in ["s23_night_scooter_lit_grass.jpg", "s23_night_park.jpg"] {
+        for k in kinds_both(p) {
+            assert!(!k.contains(&DefectKind::DarkAreas), "{p}: {k:?}");
+        }
+    }
+}
+
+#[test]
+fn grass_and_fur_are_texture_not_noise() {
+    for p in ["s23_park_sunset_grass.jpg", "s23_koala_fur.jpg"] {
+        for k in kinds_both(p) {
+            assert!(!k.contains(&DefectKind::NoisyShadows), "{p}: {k:?}");
+        }
+    }
+}
+
+#[test]
+fn low_key_photos_keep_their_black() {
+    for p in [
+        "s23_duck_black_water.jpg",
+        "s23_campfire.jpg",
+        "s23_moon.jpg",
+    ] {
+        for k in kinds_both(p) {
+            assert!(!k.contains(&DefectKind::DarkAreas), "{p}: {k:?}");
+            assert!(!k.contains(&DefectKind::NoisyShadows), "{p}: {k:?}");
+        }
+    }
+}
+
+#[test]
+fn blue_skies_and_sea_are_not_shade_or_haze() {
+    for p in ["s23_flying_foxes_blue_sky.jpg", "s23_ship_sea_haze.jpg"] {
+        for k in kinds_both(p) {
+            assert!(!k.contains(&DefectKind::CoolCast), "{p}: {k:?}");
+            assert!(!k.contains(&DefectKind::DarkAreas), "{p}: {k:?}");
+        }
+    }
+    // the shaded hedge under the storm may be opened; the grey-violet sky is never warmed
+    for k in kinds_both("s23_storm_field_dead_tree.jpg") {
+        assert!(!k.contains(&DefectKind::CoolCast), "{k:?}");
+    }
+}

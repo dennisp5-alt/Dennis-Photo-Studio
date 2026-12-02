@@ -41,7 +41,7 @@ jobs:
           assert 'private var smartAutoBusy = false' in vm
           assert 'fun smartAutoWbStatus(' in vm and 'fun smartAutoSummary(' in vm
           g=Path('apps/lightcraft-android/android/gradle.properties').read_text()
-          assert 'lightcraft.version=0.6.33-beta.6' in g and 'lightcraft.versionCode=63306' in g
+          assert 'lightcraft.version=0.6.33-beta.7' in g and 'lightcraft.versionCode=63307' in g
           assert 'com.dennis.lumaworks.autofix.v0632' in Path(
               'apps/lightcraft-android/android/app/build.gradle.kts').read_text()
           m=Path('crates/engine/src/cmd/masks.rs').read_text()

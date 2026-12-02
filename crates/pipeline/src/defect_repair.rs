@@ -96,7 +96,7 @@ impl DefectKind {
 /// Shadow noise of the photograph, in display code values (0..255).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct NoiseEstimate {
-    /// Luminance noise of the cleanest shadow tiles (30th percentile, σ in levels).
+    /// Luminance noise of the cleanest shadow tiles (15th percentile, σ in levels).
     pub luma: f64,
     /// Colour noise of the same tiles (σ in levels).
     pub chroma: f64,
@@ -301,6 +301,14 @@ const NOISE_MAX_TILES: usize = 3000;
 /// differences, over tiles whose level is a shadow (14..100); the 30th percentile keeps
 /// texture (leaves, fabric) from counting as noise.
 pub fn estimate_noise(src: &Rgb32f) -> NoiseEstimate {
+    estimate_noise_where(src, &|_, _| true)
+}
+
+/// [`estimate_noise`] over the tiles whose centre (normalized 0..1 source coordinates) passes
+/// `measure`. Fine texture — grass, leaves, gravel — reads like noise to the estimator, so with
+/// the scene map foliage is left out of the measurement; real sensor noise shows just as well
+/// in the sky, walls and roads around it.
+pub fn estimate_noise_where(src: &Rgb32f, measure: &dyn Fn(f64, f64) -> bool) -> NoiseEstimate {
     let (w, h) = (src.width, src.height);
     if w < NOISE_TILE + 2 || h < NOISE_TILE + 2 {
         return NoiseEstimate::default();
@@ -336,6 +344,12 @@ pub fn estimate_noise(src: &Rgb32f) -> NoiseEstimate {
     for gy in (0..ty).step_by(step) {
         for gx in (0..tx).step_by(step) {
             let (x0, y0) = (gx * NOISE_TILE, gy * NOISE_TILE);
+            if !measure(
+                (x0 + n / 2) as f64 / w as f64,
+                (y0 + n / 2) as f64 / h as f64,
+            ) {
+                continue;
+            }
             let mut mean = 0.0f32;
             for y in 0..n {
                 for x in 0..n {
@@ -361,8 +375,10 @@ pub fn estimate_noise(src: &Rgb32f) -> NoiseEstimate {
             ..Default::default()
         };
     }
-    let luma = quantile_f32(&sl, 0.30);
-    let chroma = quantile_f32(&sc, 0.30);
+    // Noise is a floor under every tile; texture (fur, roofs, fences) only lifts some. So read
+    // the quiet end of the tiles, not the middle.
+    let luma = quantile_f32(&sl, 0.15);
+    let chroma = quantile_f32(&sc, 0.15);
     let score = smooth(1.0, 4.0, luma).max(0.8 * smooth(1.5, 6.0, chroma));
     NoiseEstimate {
         luma: luma as f64,
@@ -555,6 +571,14 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
         return;
     }
     if f.p90 < 150.0 {
+        return;
+    }
+    // Night with a lit foreground (flash, a street lamp on the grass): the top of the frame
+    // holds no light at all — black sky between dark trees. The dark is the night itself.
+    let band: Vec<f32> = f.v[..f.w * (f.h / 10).max(1)].to_vec();
+    let black = band.iter().filter(|&&v| v < 12.0).count() as f64 / band.len() as f64;
+    if black >= 0.18 && quantile_f32(&band, 0.95) < 80.0 {
+        out.kept.push("low-key or night photo: dark areas kept");
         return;
     }
     let vp = plane_from(f.w, f.h, f.v.clone());
@@ -820,7 +844,7 @@ fn detect_noisy_shadows(
     dark: Option<&[f32]>,
     out: &mut Detection,
 ) {
-    if !lifted || noise.score < 0.25 {
+    if !lifted || noise.score < 0.30 {
         return;
     }
     let n = f.l.len();
@@ -1549,7 +1573,7 @@ fn tune_dark(
         notes.push("opened shadows");
     }
     // the lift makes noise visible: clean it where it is lifted
-    if noise.score > 0.12 {
+    if noise.score > 0.30 {
         let strength =
             (0.5 + 0.5 * (a.exposure / 1.0).min(1.0)).max(if a.shadows > 15.0 { 0.6 } else { 0.0 });
         a.noise = ((12.0 + 48.0 * noise.score) * strength).round();
@@ -1658,7 +1682,16 @@ pub fn auto_repair_with_scene(
             masks: Vec::new(),
         };
     }
-    report.noise = estimate_noise(src);
+    report.noise = match scene {
+        Some(map) => {
+            let o = analysis.orientation;
+            estimate_noise_where(src, &|u, v| {
+                let (x, y) = o.map(u, v, 1.0, 1.0);
+                map.at(x, y) != Group::Vegetation
+            })
+        }
+        None => estimate_noise(src),
+    };
 
     // A Select Subject mask the person made, measured on the same render.
     let subject = clean

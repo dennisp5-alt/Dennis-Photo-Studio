@@ -151,3 +151,23 @@ lifted until water was excluded. Labels for the S23 test photos are committed be
 check every photo both with and without labels. To get the model locally: download the beta APK
 from the release (REST API) and unzip `assets/segformer_b0_ade.onnx` (huggingface is blocked in
 the sandbox).
+
+## beta.7 — Dennis's next 33 photos
+
+Run on 14 + 19 more of Dennis's photos (people-free ones committed to `tests/photos`, photos
+with people kept out of the repo). Three wrong calls fixed:
+- **Night with a lit foreground** (scooter on flash-lit grass under black sky): the night guard
+  only looked at the whole frame's median, so the dark trees were lifted +1 EV. Now if the top
+  tenth of the frame is ≥ 18 % pure black (< 12) and its 95th percentile < 80, dark areas are
+  kept as night. Only that photo meets it across all 80 test photos.
+- **Texture read as noise** (grass at sunset, koala fur): the noise estimate took the 30th
+  percentile of shadow tiles, which on a field is all grass, roofs and fences. Noise is a floor
+  under every tile, so it now reads the 15th percentile, and with the scene map foliage tiles
+  are not measured at all (`estimate_noise_where`, tile centres mapped through the user's
+  orientation to the map). Every damaged `_darknoisy` copy still scores 0.55–1.0.
+- Noise repairs (Noisy shadows, and NR added to a dark-area lift) now need a score ≥ 0.30
+  (was 0.25 / 0.12): below that the grain is ~2 levels, invisible even after a lift.
+Not changed, on purpose: dark out-of-focus backgrounds behind a flower or bird are still lifted
+gently — tested a sharpness rule, but the shaded overcast driveway (a real repair) measures the
+same as bokeh, so no safe line exists from pixels alone. Without the scene model the noise
+estimate still reads dense grass as noise (fallback path only).
