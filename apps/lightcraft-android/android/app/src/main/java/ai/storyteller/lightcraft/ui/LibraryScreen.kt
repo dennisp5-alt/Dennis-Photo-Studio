@@ -114,7 +114,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 
 private val sides: WindowInsets
@@ -128,7 +127,7 @@ const val HELP_URL = "https://github.com/storytold/lightcraft"
  * (menu, search, more), the view's title with filter and sort, the grid, and the add button.
  */
 @Composable
-fun LibraryScreen(vm: AppViewModel, snackbar: SnackbarHostState, list: LazyListState, onPickPhotos: () -> Unit, onPickFiles: () -> Unit, onCamera: () -> Unit) {
+fun LibraryScreen(vm: AppViewModel, snackbar: SnackbarHostState, list: LazyListState, deviceList: LazyListState, onPickPhotos: () -> Unit, onPickFiles: () -> Unit, onCamera: () -> Unit) {
     var sheet by remember { mutableStateOf<String?>(null) }
     var picker by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
@@ -158,8 +157,8 @@ fun LibraryScreen(vm: AppViewModel, snackbar: SnackbarHostState, list: LazyListS
         Unit
     }
     val askMore = { askAccess.launch(DeviceMedia.permissions()) }
-    // the Gallery tab: its grid (the order's toggle goes back to its top), its folders' pickers, its Delete
-    val deviceList = rememberLazyListState()
+    // the Gallery tab: its grid (kept by the root across editor visits; the order's toggle goes
+    // back to its top), its folders' pickers, its Delete
     val pickers = rememberGalleryPickers(vm)
     val onDeviceDelete = { if (vm.deviceSelected.size > AppViewModel.DELETE_BATCH || !vm.deviceDeleteUnasked) askingDelete = true else vm.startDeviceDelete() }
     // back in the app (from the settings, say): the gallery may have changed

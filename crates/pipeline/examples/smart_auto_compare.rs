@@ -158,6 +158,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         }
         side_by_side(&[r0, r1, r2, map]).save(out.join(format!("{name}.jpg")))?;
+        if env::var("SA_FULL").is_ok() {
+            // full size, to judge sharpening, texture and halos as the phone shows them
+            let full = RenderRequest::fit(1600, 1600);
+            for (tag, st) in [("orig", &base), ("new", &new.settings)] {
+                let r = lightcraft_pipeline::render(&src, &info, st, &full).image;
+                side_by_side(&[r]).save(out.join(format!("{name}_full_{tag}.jpg")))?;
+            }
+        }
         let g = &new.settings;
         let mut line = format!(
             "{name} ({ms} ms): global exp {:+.2} con {:.0} hi {:.0} sh {:.0} wh {:.0} bl {:.0} vib {:.0} sat {:.0} tex {:.0} cla {:.0} dh {:.0}",

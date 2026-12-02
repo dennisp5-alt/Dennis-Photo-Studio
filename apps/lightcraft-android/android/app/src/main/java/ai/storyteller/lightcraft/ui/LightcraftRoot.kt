@@ -17,8 +17,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun LightcraftRoot(vm: AppViewModel, onPickPhotos: () -> Unit, onPickFiles: () -> Unit, onCamera: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
-    // kept here so the grid's scroll position survives a visit to the editor
+    // kept here so the grids' scroll positions (the library's and the phone Gallery's) survive
+    // a visit to the editor: back from a photo, the gallery is where it was left
     val grid = rememberLazyListState()
+    val deviceGrid = rememberLazyListState()
     LaunchedEffect(vm) {
         for (m in vm.messages) {
             // Detail/Texture/Auto confirmations are deliberately transient,
@@ -49,7 +51,7 @@ fun LightcraftRoot(vm: AppViewModel, onPickPhotos: () -> Unit, onPickFiles: () -
     Box {
         Crossfade(targetState = editor != null, label = "screen") { editing ->
             val ed = if (editing) vm.editor ?: last[0] else null
-            if (ed == null) LibraryScreen(vm, snackbar, grid, onPickPhotos, onPickFiles, onCamera) else EditorScreen(vm, ed, snackbar)
+            if (ed == null) LibraryScreen(vm, snackbar, grid, deviceGrid, onPickPhotos, onPickFiles, onCamera) else EditorScreen(vm, ed, snackbar)
         }
         if (vm.slideshow != null) Slideshow(vm)
     }

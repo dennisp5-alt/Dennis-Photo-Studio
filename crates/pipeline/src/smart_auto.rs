@@ -246,7 +246,8 @@ pub fn plan(inp: &Inputs) -> Plan {
     if s.effects.dehaze.abs() < 0.001 && scene.dehaze > 0.0 {
         s.effects.dehaze = scene.dehaze;
     }
-    let finish = finish_look(src, info, &mut s);
+    let portrait = inp.subject.as_ref().is_some_and(|x| x.source == SubjectSource::Person && coverage(&x.seg) > 0.25);
+    let finish = finish_look(src, info, &mut s, portrait);
     // 2. Auto Effects and Auto Detail.
     let effects = inp.options.effects.then(|| crate::auto::auto_effects(src, info));
     if let Some(e) = &effects {
@@ -305,7 +306,8 @@ pub fn plan(inp: &Inputs) -> Plan {
     if let Some(rep) = adaptive.as_mut() {
         if let Some(id) = subject_id {
             let person = inp.subject.as_ref().is_some_and(|x| x.source == SubjectSource::Person);
-            tune(src, info, &mut s, id, rep, |a, r| subject_finish(a, r, person));
+            let (gt, gc) = (s.effects.texture, s.effects.clarity);
+            tune(src, info, &mut s, id, rep, |a, r| subject_finish(a, r, person, gt, gc));
             // The background: only when the subject is a part of the picture, not most of it.
             if subject_cov <= 0.70
                 && let Some(bg) = inp.subject.as_ref().and_then(|x| background(&x.seg, inp.sky.as_ref()))
@@ -341,19 +343,27 @@ pub fn plan(inp: &Inputs) -> Plan {
 /// edit. How bright people are is left to the global exposure and to the backlit-people
 /// repair, which go by the light around them. Their mask may bring down an overexposed
 /// person, recover highlights and set the white point.
-fn subject_finish(mut a: LocalAdjustments, r: &crate::mask_auto::RegionStats, person: bool) -> LocalAdjustments {
+fn subject_finish(
+    mut a: LocalAdjustments,
+    r: &crate::mask_auto::RegionStats,
+    person: bool,
+    global_texture: f64,
+    global_clarity: f64,
+) -> LocalAdjustments {
     if r.chroma < 0.12 {
         a.saturation = a.saturation.min(0.0); // a white bird, a grey koala: no colour to add
     }
     if person {
         a.exposure = a.exposure.min(0.0);
         a.shadows = a.shadows.min(0.0);
-        a.clarity = a.clarity.max(6.0);
-        a.saturation = a.saturation.min(6.0);
+        // presence without grit: up to clarity 10 in all with the global Auto Effects
+        a.clarity = a.clarity.max((10.0 - global_clarity).clamp(0.0, 6.0));
+        a.saturation = a.saturation.min(4.0);
     } else {
         a.exposure = a.exposure.clamp(-0.4, 0.8);
-        a.texture = a.texture.max(12.0);
-        a.clarity = a.clarity.max(10.0);
+        // texture / clarity topped up to ~18 in all with Auto Effects, never stacked past it
+        a.texture = a.texture.max((18.0 - global_texture).clamp(0.0, 12.0));
+        a.clarity = a.clarity.max((18.0 - global_clarity).clamp(0.0, 10.0));
     }
     a
 }
@@ -485,7 +495,7 @@ fn look(img: &[[u8; 4]]) -> LookStats {
 /// as its target, measured on renders, and never into new clipping. A photo already at its
 /// targets (most finished edits) is not touched; night, low-key and black-and-white photos
 /// keep their look.
-fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings) -> FinishReport {
+fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrait: bool) -> FinishReport {
     const SIDE: usize = 256;
     let proxy = lightcraft_raster::resample::fit(src, SIDE, SIDE, lightcraft_raster::resample::Filter::Box);
     let req = crate::RenderRequest::fit(SIDE, SIDE);
@@ -501,15 +511,15 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings) -> Fini
     let base_clip_w = before.white_clip;
     let base_clip_b = before.black_clip;
     // Whites: the brightest real tones near white (p99 to ~238), no more than 0.4 % newly clipped.
-    if before.p99 < 232.0 {
+    if before.p99 < 226.0 {
         let w0 = s.light.whites;
-        let room = (60.0 - w0).max(0.0);
+        let room = (40.0 - w0).max(0.0);
         let at = |k: f64| {
             let mut t = s.clone();
             t.light.whites = (w0 + room * k).round();
             t
         };
-        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).p99 >= 238.0);
+        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).p99 >= 232.0);
         let k = k * crate::mask_auto::largest_passing(|x| measure(&at(k * x)).white_clip <= base_clip_w + 0.004);
         let t = at(k);
         if t.light.whites != w0 {
@@ -520,15 +530,17 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings) -> Fini
     }
     // Blacks: the darkest real tones near black (p02 to ~10), no more than 0.6 % newly crushed.
     let now = measure(s);
-    if now.p02 > 16.0 && now.p05 < 70.0 {
+    // Not on a portrait: dark hair and clothes lose their detail long before they read as
+    // "deep blacks".
+    if !portrait && now.p02 > 24.0 && now.p05 < 70.0 {
         let b0 = s.light.blacks;
-        let room = (b0 + 60.0).max(0.0);
+        let room = (b0 + 35.0).max(0.0);
         let at = |k: f64| {
             let mut t = s.clone();
             t.light.blacks = (b0 - room * k).round();
             t
         };
-        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).p02 <= 10.0);
+        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).p02 <= 16.0);
         let k = k * crate::mask_auto::largest_passing(|x| measure(&at(k * x)).black_clip <= base_clip_b + 0.006);
         let t = at(k);
         if t.light.blacks != b0 {
@@ -539,9 +551,9 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings) -> Fini
     }
     // Contrast: a midtone spread an edited photo has (p05..p95 at least 175 levels).
     let now = measure(s);
-    if now.p95 - now.p05 < 175.0 {
+    if now.p95 - now.p05 < 165.0 {
         let c0 = s.light.contrast;
-        let room = (30.0 - c0).max(0.0);
+        let room = (15.0 - c0).max(0.0);
         let at = |k: f64| {
             let mut t = s.clone();
             t.light.contrast = (c0 + room * k).round();
@@ -549,7 +561,7 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings) -> Fini
         };
         let k = crate::mask_auto::smallest_reaching(|k| {
             let m = measure(&at(k));
-            m.p95 - m.p05 >= 175.0
+            m.p95 - m.p05 >= 165.0
         });
         let k = k * crate::mask_auto::largest_passing(|x| {
             let m = measure(&at(k * x));
@@ -564,12 +576,13 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings) -> Fini
     }
     // Colour: vibrance (which spares skin and already-strong colours) toward a lively level.
     let now = measure(s);
-    // At least +12 % more colour on a colour photo (a finished edit is visibly richer), up to
-    // a lively 0.21 on a dull one; strong colour is left as it is.
-    let goal = (now.chroma * 1.12).max(0.21).min(0.34);
-    if !mono && now.chroma < goal {
+    // About +10 % more colour (richer, still natural: a muted scene stays a muted scene), at
+    // most +15 vibrance and 30 in all; an already colourful photo is left as it is.
+    let goal = now.chroma * 1.10;
+    if !mono && now.chroma < 0.24 {
         let v0 = s.color.vibrance;
-        let room = (45.0 - v0).max(0.0);
+        // portraits: less (vibrance warms brown hair toward orange)
+        let room = (30.0 - v0).clamp(0.0, if portrait { 8.0 } else { 15.0 });
         let at = |k: f64| {
             let mut t = s.clone();
             t.color.vibrance = (v0 + room * k).round();
@@ -598,9 +611,14 @@ fn sky_finish(mut a: LocalAdjustments, r: &crate::mask_auto::RegionStats) -> Loc
         return a; // sunset / golden hour
     }
     if r.blueness > 8.0 {
+        // a pale or washed blue gets colour back; a deep blue sky only keeps its clouds
         a.highlights = a.highlights.min(-15.0);
-        a.saturation = a.saturation.max(12.0);
-        a.dehaze = a.dehaze.max(6.0);
+        if r.chroma < 0.22 {
+            a.saturation = a.saturation.max(10.0);
+        } else {
+            a.saturation = a.saturation.min(0.0);
+        }
+        a.dehaze = a.dehaze.min(0.0);
     } else {
         a.highlights = a.highlights.min(-25.0);
         a.dehaze = a.dehaze.max(10.0);
@@ -735,10 +753,14 @@ mod tests {
     }
 
     #[test]
-    fn a_blue_sky_is_deepened_and_a_night_sky_left_alone() {
-        let day = run(&scene([150.0, 190.0, 235.0], [110.0, 140.0, 80.0], [110.0, 140.0, 80.0]), None, Some(sky_grid()));
-        let r = region(&day, "Sky").expect("blue sky treated");
+    fn a_pale_sky_gets_its_blue_back_a_deep_one_keeps_its_own_and_night_is_left_alone() {
+        let pale = run(&scene([200.0, 210.0, 225.0], [110.0, 140.0, 80.0], [110.0, 140.0, 80.0]), None, Some(sky_grid()));
+        let r = region(&pale, "Sky").expect("pale blue sky treated");
         assert!(r.adjust.saturation > 0.0 && r.adjust.highlights < 0.0, "{:?}", r.adjust);
+        let deep = run(&scene([40.0, 110.0, 230.0], [110.0, 140.0, 80.0], [110.0, 140.0, 80.0]), None, Some(sky_grid()));
+        if let Some(r) = region(&deep, "Sky") {
+            assert!(r.adjust.saturation <= 0.0 && r.adjust.dehaze <= 0.0, "{:?}", r.adjust);
+        }
         let night = run(&scene([10.0, 14.0, 40.0], [30.0, 30.0, 25.0], [30.0, 30.0, 25.0]), None, Some(sky_grid()));
         assert!(region(&night, "Sky").is_none());
     }

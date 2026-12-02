@@ -208,3 +208,19 @@ photos…` mirrors the app's choice (MODNet / U2-Netp / SegFormer, models unzipp
 and writes `.subject`, `.sky`, `.subjectsrc`; the regression photos carry them at 128 px.
 Evaluated on 80 photos (Dennis's 48 + Kodak 17 + regression set); ~1–1.3 s per photo on two
 desktop cores for the whole plan (before the models).
+
+## beta.9 — toned down after Dennis's phone check; Gallery keeps its place
+
+On the phone beta.8 looked overdone (portrait hair darkened and crunchy, deep-blue sky pushed
+electric, shadows crushed, HDR crunch on the proteas and the pond). The harness reproduces the
+phone exactly (same numbers); the 520 px review sheets had hidden it — judge at full size now
+(`SA_FULL=1` writes `<name>_full_orig/new.jpg` at 1600 px). Changes in `smart_auto.rs`:
+- finish: whites to p99 ≈ 232 (total ≤ 40), blacks only when p02 > 24, to ≈ 16, total ≥ −35 and
+  **never on a portrait** (person subject > 25 %: hair keeps its detail), contrast spread 165
+  (finish ≤ +15 total), vibrance ≈ +10 % colour, ≤ +15 (≤ +8 on portraits), none at chroma ≥ 0.24.
+- subject texture/clarity only top up to ~18 in all with Auto Effects (people: clarity ≤ 10 in
+  all), never stacked on it.
+- sky: a deep blue sky (chroma ≥ 0.22) gets no colour and no dehaze, only highlight recovery;
+  a washed blue gets Saturation 10.
+App: the phone Gallery tab's scroll state now lives in `LightcraftRoot` like the library grid's,
+so coming back from the editor lands where you left off.

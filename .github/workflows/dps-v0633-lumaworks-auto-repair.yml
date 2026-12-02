@@ -49,7 +49,10 @@ jobs:
           assert 'private var smartAutoBusy = false' in vm
           assert 'fun smartAutoWbStatus(' in vm and 'fun smartAutoSummary(' in vm
           g=Path('apps/lightcraft-android/android/gradle.properties').read_text()
-          assert 'lightcraft.version=0.6.33-beta.8' in g and 'lightcraft.versionCode=63308' in g
+          assert 'lightcraft.version=0.6.33-beta.9' in g and 'lightcraft.versionCode=63309' in g
+          root=Path('apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/ui/LightcraftRoot.kt').read_text()
+          assert 'val deviceGrid = rememberLazyListState()' in root  # the Gallery keeps its place across editor visits
+          assert 'fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrait: bool)' in sa
           assert 'com.dennis.lumaworks.autofix.v0632' in Path(
               'apps/lightcraft-android/android/app/build.gradle.kts').read_text()
           m=Path('crates/engine/src/cmd/masks.rs').read_text()
