@@ -1,0 +1,216 @@
+a_orig_kodim01_backlit: 1 repair(s) in 242 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.48: exp +1.10 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 42->71 clip 0.000->0.000]
+a_orig_kodim01_blown: no repairs in 163 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim01_darknoisy: 1 repair(s) in 263 ms; scene no; noise 0.75; kept []; [Noisy shadows cov 0.36: exp +0.00 hi 0 sh 0 wh 0 nr 44 t 0 ti 0 dh 0 amt 100 | median 60->60 clip 0.000->0.000]
+a_orig_kodim01_shade: 2 repair(s) in 312 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.05: exp +0.45 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 59->70 clip 0.000->0.000] [Blue shade cov 0.40: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 41 ti 0 dh 0 amt 100 | median 89->89 clip 0.000->0.000]
+a_orig_kodim01_haze: no repairs in 167 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim01: no repairs in 171 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim02_backlit: no repairs in 181 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim02_blown: no repairs in 196 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim02_darknoisy: 1 repair(s) in 177 ms; scene no; noise 0.88; kept ["low-key or night photo: dark areas kept"]; [Noisy shadows cov 0.98: exp +0.00 hi 0 sh 0 wh 0 nr 50 t 0 ti 0 dh 0 amt 100 | median 48->48 clip 0.000->0.000]
+a_orig_kodim02_shade: 1 repair(s) in 282 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.00: exp +0.00 hi -40 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 234->214 clip 0.395->0.009]
+a_orig_kodim02_haze: no repairs in 178 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim02: 1 repair(s) in 342 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.01: exp +0.00 hi -35 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 242->219 clip 0.420->0.004]
+a_orig_kodim03_backlit: no repairs in 187 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim03_blown: no repairs in 197 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim03_darknoisy: 1 repair(s) in 292 ms; scene no; noise 0.73; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.44: exp +0.00 hi 0 sh 0 wh 0 nr 43 t 0 ti 0 dh 0 amt 100 | median 53->53 clip 0.000->0.000]
+a_orig_kodim03_shade: no repairs in 197 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim03_haze: no repairs in 182 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim03: 1 repair(s) in 346 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -29 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 234->198 clip 0.513->0.046]
+a_orig_kodim04_backlit: 1 repair(s) in 298 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -74 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 204->172 clip 0.074->0.039]
+a_orig_kodim04_blown: no repairs in 213 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim04_darknoisy: 1 repair(s) in 298 ms; scene no; noise 0.71; kept []; [Noisy shadows cov 0.49: exp +0.00 hi 0 sh 0 wh 0 nr 42 t 0 ti 0 dh 0 amt 100 | median 57->57 clip 0.000->0.000]
+a_orig_kodim04_shade: no repairs in 222 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim04_haze: no repairs in 162 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim04: no repairs in 176 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim05_backlit: no repairs in 155 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim05_blown: no repairs in 182 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim05_darknoisy: 1 repair(s) in 263 ms; scene no; noise 0.92; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Noisy shadows cov 0.55: exp +0.00 hi 0 sh 0 wh 0 nr 51 t 0 ti 0 dh 0 amt 100 | median 61->61 clip 0.002->0.002]
+a_orig_kodim05_shade: 1 repair(s) in 301 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.00: exp +0.00 hi -41 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 250->217 clip 0.564->0.034]
+a_orig_kodim05_haze: no repairs in 176 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim05: 1 repair(s) in 299 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -42 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 234->201 clip 0.499->0.022]
+a_orig_kodim07_backlit: 2 repair(s) in 340 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -24 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 232->212 clip 0.611->0.005] [Dark areas cov 0.12: exp +0.55 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 43->62 clip 0.000->0.000]
+a_orig_kodim07_blown: 1 repair(s) in 236 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.00: exp +0.00 hi -45 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 196->182 clip 0.019->0.012]
+a_orig_kodim07_darknoisy: 1 repair(s) in 247 ms; scene no; noise 0.70; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.35: exp +0.00 hi 0 sh 0 wh 0 nr 41 t 0 ti 0 dh 0 amt 100 | median 66->66 clip 0.000->0.000]
+a_orig_kodim07_shade: 2 repair(s) in 337 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.01: exp +0.00 hi -43 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 217->189 clip 0.520->0.007] [Dark areas cov 0.09: exp +0.50 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 49->64 clip 0.000->0.000]
+a_orig_kodim07_haze: no repairs in 157 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim07: no repairs in 165 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim08_backlit: no repairs in 169 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim08_blown: no repairs in 172 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim08_darknoisy: 1 repair(s) in 256 ms; scene no; noise 0.75; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.34: exp +0.00 hi 0 sh 0 wh 0 nr 44 t 0 ti 0 dh 0 amt 100 | median 70->70 clip 0.000->0.000]
+a_orig_kodim08_shade: 1 repair(s) in 256 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept"]; [Blue shade cov 0.22: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 47 ti 0 dh 0 amt 100 | median 64->64 clip 0.000->0.000]
+a_orig_kodim08_haze: no repairs in 168 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim08: no repairs in 179 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim13_backlit: no repairs in 179 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim13_blown: no repairs in 181 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim13_darknoisy: 1 repair(s) in 262 ms; scene no; noise 0.83; kept []; [Noisy shadows cov 0.39: exp +0.00 hi 0 sh 0 wh 0 nr 47 t 0 ti 0 dh 0 amt 100 | median 69->69 clip 0.000->0.000]
+a_orig_kodim13_shade: 1 repair(s) in 244 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.20: exp +0.60 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 44->59 clip 0.000->0.000]
+a_orig_kodim13_haze: no repairs in 166 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim13: no repairs in 180 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim14_backlit: 1 repair(s) in 249 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.34: exp +1.10 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 30->53 clip 0.000->0.000]
+a_orig_kodim14_blown: no repairs in 177 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept"]; 
+a_orig_kodim14_darknoisy: 1 repair(s) in 259 ms; scene no; noise 0.74; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Noisy shadows cov 0.49: exp +0.00 hi 0 sh 0 wh 0 nr 43 t 0 ti 0 dh 0 amt 100 | median 51->51 clip 0.000->0.000]
+a_orig_kodim14_shade: 2 repair(s) in 449 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.04: exp +0.00 hi -26 sh 0 wh -19 nr 0 t 0 ti 0 dh 0 amt 100 | median 222->189 clip 0.706->0.014] [Dark areas cov 0.15: exp +1.10 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 26->49 clip 0.000->0.000]
+a_orig_kodim14_haze: no repairs in 165 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim14: 1 repair(s) in 257 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -24 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 212->200 clip 0.193->0.006]
+a_orig_kodim15_backlit: no repairs in 140 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim15_blown: 2 repair(s) in 339 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.01: exp +0.00 hi -3 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 229->227 clip 0.009->0.009] [Dark areas cov 0.04: exp +0.95 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 20->35 clip 0.000->0.013]
+a_orig_kodim15_darknoisy: 1 repair(s) in 236 ms; scene no; noise 0.90; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Noisy shadows cov 0.57: exp +0.00 hi 0 sh 0 wh 0 nr 50 t 0 ti 0 dh 0 amt 100 | median 46->46 clip 0.000->0.000]
+a_orig_kodim15_shade: no repairs in 145 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim15_haze: no repairs in 179 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim15: no repairs in 162 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim16_backlit: no repairs in 142 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept", "colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim16_blown: 1 repair(s) in 234 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept", "colour leaning areas in the same light (likely their own colour): kept"]; [Haze cov 0.11: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 133->122 clip 0.000->0.000]
+a_orig_kodim16_darknoisy: 3 repair(s) in 396 ms; scene no; noise 0.73; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.01: exp +0.00 hi -13 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 235->225 clip 0.404->0.011] [Dark areas cov 0.19: exp +0.70 hi 0 sh 0 wh 0 nr 40 t 0 ti 0 dh 0 amt 100 | median 47->65 clip 0.000->0.000] [Noisy shadows cov 0.16: exp +0.00 hi 0 sh 0 wh 0 nr 43 t 0 ti 0 dh 0 amt 100 | median 82->82 clip 0.000->0.000]
+a_orig_kodim16_shade: 3 repair(s) in 354 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.02: exp +0.00 hi -27 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 247->219 clip 0.541->0.002] [Dark areas cov 0.19: exp +1.10 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 44->72 clip 0.000->0.000] [Haze cov 0.12: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 134->121 clip 0.000->0.000]
+a_orig_kodim16_haze: 1 repair(s) in 236 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept", "colour leaning areas in the same light (likely their own colour): kept"]; [Haze cov 0.20: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 162->153 clip 0.000->0.000]
+a_orig_kodim16: 1 repair(s) in 248 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept", "colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.02: exp +0.00 hi -19 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 242->222 clip 0.464->0.002]
+a_orig_kodim19_backlit: no repairs in 171 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim19_blown: no repairs in 152 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim19_darknoisy: 2 repair(s) in 353 ms; scene no; noise 0.70; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.33: exp +0.00 hi 0 sh 0 wh 0 nr 41 t 0 ti 0 dh 0 amt 100 | median 67->67 clip 0.000->0.000] [Haze cov 0.16: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 108->94 clip 0.000->0.000]
+a_orig_kodim19_shade: 1 repair(s) in 253 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.04: exp +0.00 hi -21 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 231->211 clip 0.609->0.011]
+a_orig_kodim19_haze: 1 repair(s) in 263 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.01: exp +0.00 hi -8 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 221->215 clip 0.212->0.005]
+a_orig_kodim19: 1 repair(s) in 245 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.00: exp +0.00 hi -13 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 222->214 clip 0.206->0.012]
+a_orig_kodim20_backlit: no repairs in 146 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim20_blown: no repairs in 150 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim20_darknoisy: 1 repair(s) in 188 ms; scene no; noise 0.86; kept []; [Noisy shadows cov 0.39: exp +0.00 hi 0 sh 0 wh 0 nr 49 t 0 ti 0 dh 0 amt 100 | median 48->48 clip 0.000->0.000]
+a_orig_kodim20_shade: no repairs in 159 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim20_haze: no repairs in 165 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim20: no repairs in 162 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+a_orig_kodim21_backlit: 2 repair(s) in 313 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.01: exp +0.00 hi -3 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 243->240 clip 0.170->0.010] [Haze cov 0.11: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 127->112 clip 0.000->0.001]
+a_orig_kodim21_blown: no repairs in 160 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim21_darknoisy: 1 repair(s) in 246 ms; scene no; noise 0.68; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.33: exp +0.00 hi 0 sh 0 wh 0 nr 41 t 0 ti 0 dh 0 amt 100 | median 58->58 clip 0.000->0.000]
+a_orig_kodim21_shade: no repairs in 166 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim21_haze: no repairs in 166 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim21: no repairs in 165 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim22_backlit: 1 repair(s) in 203 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Haze cov 0.08: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 182->173 clip 0.000->0.000]
+a_orig_kodim22_blown: no repairs in 167 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim22_darknoisy: 1 repair(s) in 253 ms; scene no; noise 0.66; kept []; [Noisy shadows cov 0.31: exp +0.00 hi 0 sh 0 wh 0 nr 40 t 0 ti 0 dh 0 amt 100 | median 70->70 clip 0.000->0.000]
+a_orig_kodim22_shade: 1 repair(s) in 259 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -27 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 235->198 clip 0.671->0.050]
+a_orig_kodim22_haze: 1 repair(s) in 226 ms; scene no; noise 0.00; kept []; [Haze cov 0.27: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 169->160 clip 0.000->0.001]
+a_orig_kodim22: 1 repair(s) in 291 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.03: exp +0.00 hi -26 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 239->212 clip 0.820->0.025]
+a_orig_kodim23_backlit: 1 repair(s) in 233 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Dark areas cov 0.13: exp +0.70 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 36->57 clip 0.000->0.000]
+a_orig_kodim23_blown: 1 repair(s) in 202 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.01: exp +0.00 hi -85 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 189->162 clip 0.233->0.100]
+a_orig_kodim23_darknoisy: 2 repair(s) in 323 ms; scene no; noise 0.74; kept ["dark sky (night or storm): kept"]; [Blown highlights cov 0.02: exp +0.00 hi -8 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 200->197 clip 0.050->0.000] [Noisy shadows cov 0.42: exp +0.00 hi 0 sh 0 wh 0 nr 43 t 0 ti 0 dh 0 amt 100 | median 65->65 clip 0.000->0.000]
+a_orig_kodim23_shade: no repairs in 169 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim23_haze: no repairs in 164 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim23: no repairs in 164 ms; scene no; noise 0.00; kept ["dark sky (night or storm): kept"]; 
+a_orig_kodim24_backlit: no repairs in 152 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim24_blown: no repairs in 163 ms; scene no; noise 0.00; kept []; 
+a_orig_kodim24_darknoisy: 2 repair(s) in 330 ms; scene no; noise 0.79; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.03: exp +0.00 hi -3 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 248->245 clip 0.003->0.000] [Noisy shadows cov 0.39: exp +0.00 hi 0 sh 0 wh 0 nr 46 t 0 ti 0 dh 0 amt 100 | median 65->65 clip 0.000->0.000]
+a_orig_kodim24_shade: 1 repair(s) in 244 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Dark areas cov 0.16: exp +0.55 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 45->56 clip 0.000->0.000]
+a_orig_kodim24_haze: no repairs in 169 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; 
+a_orig_kodim24: no repairs in 176 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept"]; 
+b_under13_kodim01_backlit: 1 repair(s) in 271 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.47: exp +1.10 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 42->71 clip 0.000->0.000]
+b_under13_kodim01_blown: no repairs in 172 ms; scene no; noise 0.00; kept []; 
+b_under13_kodim01_darknoisy: 1 repair(s) in 185 ms; scene no; noise 0.98; kept []; [Noisy shadows cov 0.97: exp +0.00 hi 0 sh 0 wh 0 nr 54 t 0 ti 0 dh 0 amt 100 | median 51->51 clip 0.000->0.000]
+b_under13_kodim01_shade: 2 repair(s) in 352 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.05: exp +0.45 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 59->70 clip 0.000->0.000] [Blue shade cov 0.40: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 41 ti 0 dh 0 amt 100 | median 90->90 clip 0.000->0.000]
+b_under13_kodim01_haze: no repairs in 182 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept", "colour leaning areas in the same light (likely their own colour): kept"]; 
+b_under13_kodim01: no repairs in 222 ms; scene no; noise 0.00; kept []; 
+b_under13_kodim05_backlit: no repairs in 134 ms; scene no; noise 0.00; kept ["low-key or night photo: dark areas kept"]; 
+b_under13_kodim05_blown: no repairs in 180 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+b_under13_kodim05_darknoisy: 1 repair(s) in 189 ms; scene no; noise 1.00; kept ["low-key or night photo: dark areas kept"]; [Noisy shadows cov 0.94: exp +0.00 hi 0 sh 0 wh 0 nr 55 t 0 ti 0 dh 0 amt 100 | median 34->34 clip 0.000->0.000]
+b_under13_kodim05_shade: 1 repair(s) in 320 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.00: exp +0.00 hi -43 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 248->215 clip 0.538->0.028]
+b_under13_kodim05_haze: no repairs in 196 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+b_under13_kodim05: 1 repair(s) in 334 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.00: exp +0.00 hi -54 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 230->202 clip 0.469->0.021]
+b_under13_kodim08_backlit: 1 repair(s) in 263 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.04: exp +0.00 hi -26 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 241->214 clip 0.764->0.012]
+b_under13_kodim08_blown: no repairs in 174 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+b_under13_kodim08_darknoisy: 1 repair(s) in 178 ms; scene no; noise 0.90; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.80: exp +0.00 hi 0 sh 0 wh 0 nr 50 t 0 ti 0 dh 0 amt 100 | median 45->44 clip 0.000->0.000]
+b_under13_kodim08_shade: 2 repair(s) in 366 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.15: exp +0.85 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 42->62 clip 0.000->0.000] [Blue shade cov 0.21: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 45 ti 0 dh 0 amt 100 | median 69->69 clip 0.000->0.000]
+b_under13_kodim08_haze: no repairs in 166 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+b_under13_kodim08: no repairs in 221 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; 
+b_under13_kodim13_backlit: no repairs in 162 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+b_under13_kodim13_blown: no repairs in 179 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+b_under13_kodim13_darknoisy: 1 repair(s) in 186 ms; scene no; noise 0.98; kept ["low-key or night photo: dark areas kept", "colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.90: exp +0.00 hi 0 sh 0 wh 0 nr 54 t 0 ti 0 dh 0 amt 100 | median 43->43 clip 0.000->0.000]
+b_under13_kodim13_shade: 1 repair(s) in 325 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.21: exp +0.60 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 41->61 clip 0.000->0.000]
+b_under13_kodim13_haze: no repairs in 182 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+b_under13_kodim13: 1 repair(s) in 274 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Dark areas cov 0.07: exp +0.50 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 48->59 clip 0.000->0.000]
+b_under13_kodim16_backlit: 2 repair(s) in 350 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.02: exp +0.00 hi -19 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 239->221 clip 0.424->0.010] [Dark areas cov 0.56: exp +1.10 hi 0 sh 44 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 30->53 clip 0.000->0.000]
+b_under13_kodim16_blown: no repairs in 171 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept", "colour leaning areas in the same light (likely their own colour): kept"]; 
+b_under13_kodim16_darknoisy: 1 repair(s) in 182 ms; scene no; noise 0.94; kept ["low-key or night photo: dark areas kept", "colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.94: exp +0.00 hi 0 sh 0 wh 0 nr 52 t 0 ti 0 dh 0 amt 100 | median 45->45 clip 0.000->0.000]
+b_under13_kodim16_shade: 2 repair(s) in 348 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.02: exp +0.00 hi -24 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 246->221 clip 0.527->0.004] [Dark areas cov 0.19: exp +1.10 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 44->72 clip 0.000->0.000]
+b_under13_kodim16_haze: 1 repair(s) in 285 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept", "colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.01: exp +0.00 hi -16 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 247->233 clip 0.287->0.000]
+b_under13_kodim16: 1 repair(s) in 284 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept", "colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.02: exp +0.00 hi -19 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 239->221 clip 0.432->0.009]
+b_under13_kodim19_backlit: 1 repair(s) in 327 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -25 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 242->204 clip 0.615->0.173]
+b_under13_kodim19_blown: no repairs in 206 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; 
+b_under13_kodim19_darknoisy: 1 repair(s) in 177 ms; scene no; noise 0.90; kept ["low-key or night photo: dark areas kept", "colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.92: exp +0.00 hi 0 sh 0 wh 0 nr 50 t 0 ti 0 dh 0 amt 100 | median 47->47 clip 0.000->0.000]
+b_under13_kodim19_shade: 2 repair(s) in 376 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.04: exp +0.00 hi -28 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 236->209 clip 0.658->0.011] [Haze cov 0.10: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 130->120 clip 0.000->0.000]
+b_under13_kodim19_haze: no repairs in 163 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+b_under13_kodim19: no repairs in 211 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+b_under13_kodim21_backlit: 2 repair(s) in 381 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.00: exp +0.00 hi -56 sh 0 wh -23 nr 0 t 0 ti 0 dh 0 amt 100 | median 255->218 clip 0.710->0.013] [Haze cov 0.08: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 131->119 clip 0.000->0.000]
+b_under13_kodim21_blown: no repairs in 165 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+b_under13_kodim21_darknoisy: 1 repair(s) in 204 ms; scene no; noise 0.93; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.96: exp +0.00 hi 0 sh 0 wh 0 nr 52 t 0 ti 0 dh 0 amt 100 | median 55->55 clip 0.000->0.000]
+b_under13_kodim21_shade: 2 repair(s) in 336 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.02: exp +0.00 hi -27 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 244->217 clip 0.555->0.011] [Dark areas cov 0.12: exp +1.10 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 43->70 clip 0.000->0.000]
+b_under13_kodim21_haze: no repairs in 170 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+b_under13_kodim21: no repairs in 208 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+b_under13_kodim22_backlit: 1 repair(s) in 223 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.03: exp +0.00 hi -26 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 238->210 clip 0.833->0.017]
+b_under13_kodim22_blown: no repairs in 214 ms; scene no; noise 0.00; kept []; 
+b_under13_kodim22_darknoisy: 1 repair(s) in 182 ms; scene no; noise 0.89; kept ["low-key or night photo: dark areas kept"]; [Noisy shadows cov 0.93: exp +0.00 hi 0 sh 0 wh 0 nr 50 t 0 ti 0 dh 0 amt 100 | median 47->47 clip 0.000->0.000]
+b_under13_kodim22_shade: 1 repair(s) in 296 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.02: exp +0.00 hi -27 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 238->200 clip 0.672->0.069]
+b_under13_kodim22_haze: 1 repair(s) in 244 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Haze cov 0.08: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 196->188 clip 0.000->0.000]
+b_under13_kodim22: 1 repair(s) in 291 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.03: exp +0.00 hi -3 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 226->223 clip 0.005->0.000]
+b_under13_kodim24_backlit: no repairs in 151 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+b_under13_kodim24_blown: no repairs in 173 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept"]; 
+b_under13_kodim24_darknoisy: 1 repair(s) in 200 ms; scene no; noise 0.95; kept ["low-key or night photo: dark areas kept"]; [Noisy shadows cov 0.90: exp +0.00 hi 0 sh 0 wh 0 nr 53 t 0 ti 0 dh 0 amt 100 | median 41->41 clip 0.000->0.000]
+b_under13_kodim24_shade: 1 repair(s) in 273 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Dark areas cov 0.19: exp +0.55 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 46->58 clip 0.000->0.000]
+b_under13_kodim24_haze: 1 repair(s) in 228 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Dark areas cov 0.04: exp +1.10 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 38->60 clip 0.000->0.000]
+b_under13_kodim24: no repairs in 211 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept"]; 
+c_under20_kodim03_backlit: no repairs in 124 ms; scene no; noise 0.00; kept ["low-key or night photo: dark areas kept"]; 
+c_under20_kodim03_blown: no repairs in 170 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+c_under20_kodim03_darknoisy: no repairs in 137 ms; scene no; noise 1.00; kept ["low-key or night photo: dark areas kept", "colour leaning areas in the same light (likely their own colour): kept"]; 
+c_under20_kodim03_shade: no repairs in 199 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+c_under20_kodim03_haze: no repairs in 192 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+c_under20_kodim03: no repairs in 202 ms; scene no; noise 0.00; kept []; 
+c_under20_kodim14_backlit: 2 repair(s) in 332 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -27 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 240->216 clip 0.392->0.005] [Dark areas cov 0.38: exp +1.10 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 29->52 clip 0.000->0.000]
+c_under20_kodim14_blown: 1 repair(s) in 314 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.03: exp +0.00 hi -24 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 208->191 clip 0.447->0.007]
+c_under20_kodim14_darknoisy: no repairs in 136 ms; scene no; noise 1.00; kept ["low-key or night photo: dark areas kept"]; 
+c_under20_kodim14_shade: no repairs in 201 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+c_under20_kodim14_haze: 1 repair(s) in 235 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.30: exp +1.10 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 32->56 clip 0.000->0.000]
+c_under20_kodim14: no repairs in 216 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept", "dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+d_warmcast_kodim04_backlit: 1 repair(s) in 259 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.04: exp +0.00 hi -40 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 211->177 clip 0.360->0.029]
+d_warmcast_kodim04_blown: no repairs in 201 ms; scene no; noise 0.00; kept []; 
+d_warmcast_kodim04_darknoisy: 1 repair(s) in 266 ms; scene no; noise 0.69; kept []; [Noisy shadows cov 0.48: exp +0.00 hi 0 sh 0 wh 0 nr 41 t 0 ti 0 dh 0 amt 100 | median 58->58 clip 0.000->0.000]
+d_warmcast_kodim04_shade: 1 repair(s) in 286 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -27 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 215->203 clip 0.244->0.009]
+d_warmcast_kodim04_haze: no repairs in 160 ms; scene no; noise 0.00; kept []; 
+d_warmcast_kodim04: no repairs in 186 ms; scene no; noise 0.00; kept []; 
+d_warmcast_kodim15_backlit: 1 repair(s) in 210 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Dark areas cov 0.04: exp +0.80 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 25->39 clip 0.000->0.001]
+d_warmcast_kodim15_blown: 1 repair(s) in 262 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -33 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 229->202 clip 0.042->0.016]
+d_warmcast_kodim15_darknoisy: 1 repair(s) in 238 ms; scene no; noise 0.87; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Noisy shadows cov 0.58: exp +0.00 hi 0 sh 0 wh 0 nr 49 t 0 ti 0 dh 0 amt 100 | median 47->47 clip 0.000->0.000]
+d_warmcast_kodim15_shade: no repairs in 147 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+d_warmcast_kodim15_haze: no repairs in 176 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+d_warmcast_kodim15: no repairs in 160 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+d_warmcast_kodim20_backlit: no repairs in 146 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+d_warmcast_kodim20_blown: no repairs in 152 ms; scene no; noise 0.00; kept []; 
+d_warmcast_kodim20_darknoisy: 1 repair(s) in 195 ms; scene no; noise 0.85; kept []; [Noisy shadows cov 0.38: exp +0.00 hi 0 sh 0 wh 0 nr 48 t 0 ti 0 dh 0 amt 100 | median 51->51 clip 0.000->0.000]
+d_warmcast_kodim20_shade: no repairs in 158 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+d_warmcast_kodim20_haze: no repairs in 164 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+d_warmcast_kodim20: no repairs in 163 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; 
+d_warmcast_kodim23_backlit: 1 repair(s) in 237 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Dark areas cov 0.13: exp +0.75 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 37->59 clip 0.000->0.000]
+d_warmcast_kodim23_blown: 1 repair(s) in 205 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.01: exp +0.00 hi -85 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 188->162 clip 0.215->0.091]
+d_warmcast_kodim23_darknoisy: 1 repair(s) in 239 ms; scene no; noise 0.72; kept ["dark sky (night or storm): kept"]; [Noisy shadows cov 0.41: exp +0.00 hi 0 sh 0 wh 0 nr 43 t 0 ti 0 dh 0 amt 100 | median 66->66 clip 0.000->0.000]
+d_warmcast_kodim23_shade: 1 repair(s) in 260 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.00: exp +0.00 hi -3 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 213->211 clip 0.000->0.000]
+d_warmcast_kodim23_haze: no repairs in 171 ms; scene no; noise 0.00; kept []; 
+d_warmcast_kodim23: no repairs in 163 ms; scene no; noise 0.00; kept ["dark sky (night or storm): kept"]; 
+e_over08_kodim02_backlit: 1 repair(s) in 186 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.02: exp +0.00 hi -85 sh 0 wh -30 nr 0 t 0 ti 0 dh 0 amt 100 | median 171->157 clip 0.789->0.588]
+e_over08_kodim02_blown: no repairs in 184 ms; scene no; noise 0.00; kept []; 
+e_over08_kodim02_darknoisy: 2 repair(s) in 323 ms; scene no; noise 0.77; kept []; [Blown highlights cov 0.01: exp +0.00 hi -3 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 245->243 clip 0.000->0.000] [Noisy shadows cov 0.53: exp +0.00 hi 0 sh 0 wh 0 nr 45 t 0 ti 0 dh 0 amt 100 | median 83->83 clip 0.000->0.000]
+e_over08_kodim02_shade: no repairs in 170 ms; scene no; noise 0.00; kept []; 
+e_over08_kodim02_haze: no repairs in 159 ms; scene no; noise 0.00; kept []; 
+e_over08_kodim02: no repairs in 203 ms; scene no; noise 0.00; kept []; 
+e_over08_kodim07_backlit: 1 repair(s) in 224 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto", "colour leaning areas in the same light (likely their own colour): kept"]; [Dark areas cov 0.04: exp +0.95 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 42->59 clip 0.000->0.000]
+e_over08_kodim07_blown: no repairs in 149 ms; scene no; noise 0.00; kept []; 
+e_over08_kodim07_darknoisy: 1 repair(s) in 244 ms; scene no; noise 0.60; kept []; [Noisy shadows cov 0.35: exp +0.00 hi 0 sh 0 wh 0 nr 37 t 0 ti 0 dh 0 amt 100 | median 66->66 clip 0.000->0.000]
+e_over08_kodim07_shade: 1 repair(s) in 266 ms; scene no; noise 0.00; kept []; [Dark areas cov 0.06: exp +0.60 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 53->68 clip 0.000->0.000]
+e_over08_kodim07_haze: 2 repair(s) in 289 ms; scene no; noise 0.00; kept []; [Blown highlights cov 0.01: exp +0.00 hi -8 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 219->213 clip 0.479->0.000] [Haze cov 0.31: exp +0.00 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 40 amt 100 | median 163->153 clip 0.000->0.000]
+e_over08_kodim07: no repairs in 192 ms; scene no; noise 0.00; kept []; 
+f_flat_kodim13_backlit: no repairs in 186 ms; scene no; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept"]; 
+f_flat_kodim13_blown: no repairs in 157 ms; scene no; noise 0.00; kept []; 
+f_flat_kodim13_darknoisy: 1 repair(s) in 257 ms; scene no; noise 0.71; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.18: exp +0.00 hi 0 sh 0 wh 0 nr 42 t 0 ti 0 dh 0 amt 100 | median 92->91 clip 0.000->0.000]
+f_flat_kodim13_shade: no repairs in 176 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+f_flat_kodim13_haze: no repairs in 164 ms; scene no; noise 0.00; kept []; 
+f_flat_kodim13: no repairs in 170 ms; scene no; noise 0.00; kept []; 
+f_flat_kodim21_backlit: 1 repair(s) in 250 ms; scene no; noise 0.00; kept ["dark areas with people or skin tones: left to Smart Auto and Subject Auto"]; [Blown highlights cov 0.01: exp +0.00 hi -21 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 242->232 clip 0.481->0.009]
+f_flat_kodim21_blown: no repairs in 154 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+f_flat_kodim21_darknoisy: 1 repair(s) in 244 ms; scene no; noise 0.65; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Noisy shadows cov 0.22: exp +0.00 hi 0 sh 0 wh 0 nr 39 t 0 ti 0 dh 0 amt 100 | median 84->83 clip 0.000->0.000]
+f_flat_kodim21_shade: no repairs in 158 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+f_flat_kodim21_haze: no repairs in 153 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 
+f_flat_kodim21: no repairs in 155 ms; scene no; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; 

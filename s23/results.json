@@ -1,0 +1,778 @@
+[
+  {
+    "ms": 113,
+    "name": "s23_campfire",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [
+        "low-key or night photo: dark areas kept"
+      ],
+      "noise": {
+        "chroma": 0.15216384828090668,
+        "luma": 0.2256300151348114,
+        "score": 0.0,
+        "tiles": 240
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 194,
+    "name": "s23_cat_garden_sun",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.20675450563430786,
+        "luma": 3.1011862754821777,
+        "score": 0.7844980359077454,
+        "tiles": 373
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 166,
+    "name": "s23_cumulus_antenna",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.010486835613846779,
+        "luma": 0.18416376411914825,
+        "score": 0.0,
+        "tiles": 382
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 168,
+    "name": "s23_cumulus_blue",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.0,
+        "luma": 0.0,
+        "score": 0.0,
+        "tiles": 0
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 174,
+    "name": "s23_duck_black_water",
+    "report": {
+      "defects": [
+        {
+          "adjust": {
+            "amount": 100.0,
+            "blacks": 0.0,
+            "clarity": 0.0,
+            "color_hue": 0.0,
+            "color_sat": 0.0,
+            "contrast": 0.0,
+            "defringe": 0.0,
+            "dehaze": 0.0,
+            "exposure": 0.0,
+            "highlights": -32.0,
+            "hue": 0.0,
+            "moire": 0.0,
+            "noise": 0.0,
+            "saturation": 0.0,
+            "shadows": 0.0,
+            "sharpness": 0.0,
+            "temp": 0.0,
+            "texture": 0.0,
+            "tint": 0.0,
+            "whites": 0.0
+          },
+          "after": {
+            "black_clip": 0.0,
+            "blueness": -50.0730146737655,
+            "chroma": 0.19691358581941087,
+            "median": 205.87339999999998,
+            "p01": 161.7062,
+            "p10": 180.26379999999997,
+            "p99": 247.9972,
+            "white_clip": 0.0028332290547639547
+          },
+          "before": {
+            "black_clip": 0.0,
+            "blueness": -45.817126869636006,
+            "chroma": 0.179675007331906,
+            "median": 225.84939999999997,
+            "p01": 162.6982,
+            "p10": 188.26839999999999,
+            "p99": 254.99999999999997,
+            "white_clip": 0.4074655585593027
+          },
+          "coverage": 0.006052063475853302,
+          "kind": "blown_highlights",
+          "name": "Auto Repair · Blown highlights",
+          "notes": [
+            "recovered highlights"
+          ],
+          "severity": 0.022545331790123458
+        }
+      ],
+      "guard_amount": 1.0,
+      "kept": [
+        "low-key or night photo: dark areas kept"
+      ],
+      "noise": {
+        "chroma": 0.04131966829299927,
+        "luma": 0.13414143025875092,
+        "score": 0.0,
+        "tiles": 741
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 182,
+    "name": "s23_dusk_park_pond",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.0037983786314725876,
+        "luma": 0.05029331520199776,
+        "score": 0.0,
+        "tiles": 364
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 165,
+    "name": "s23_flying_foxes_blue_sky",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.18731538951396942,
+        "luma": 0.7976604700088501,
+        "score": 0.0,
+        "tiles": 133
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 197,
+    "name": "s23_koala_fur",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.07854543626308441,
+        "luma": 8.326164245605469,
+        "score": 1.0,
+        "tiles": 368
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 318,
+    "name": "s23_lorikeet_shade",
+    "report": {
+      "defects": [
+        {
+          "adjust": {
+            "amount": 100.0,
+            "blacks": 0.0,
+            "clarity": 0.0,
+            "color_hue": 0.0,
+            "color_sat": 0.0,
+            "contrast": 0.0,
+            "defringe": 0.0,
+            "dehaze": 0.0,
+            "exposure": 0.0,
+            "highlights": -16.0,
+            "hue": 0.0,
+            "moire": 0.0,
+            "noise": 0.0,
+            "saturation": 0.0,
+            "shadows": 0.0,
+            "sharpness": 0.0,
+            "temp": 0.0,
+            "texture": 0.0,
+            "tint": 0.0,
+            "whites": 0.0
+          },
+          "after": {
+            "black_clip": 0.0,
+            "blueness": -96.60673103289028,
+            "chroma": 0.42309894531191433,
+            "median": 230.5172,
+            "p01": 118.9002,
+            "p10": 178.07559999999998,
+            "p99": 244.21439999999998,
+            "white_clip": 0.010823916525955747
+          },
+          "before": {
+            "black_clip": 0.0,
+            "blueness": -39.81123089578731,
+            "chroma": 0.17649520733954888,
+            "median": 250.33099999999996,
+            "p01": 119.58939999999998,
+            "p10": 180.7466,
+            "p99": 254.99999999999997,
+            "white_clip": 0.6538800132773371
+          },
+          "coverage": 0.004413403735979981,
+          "kind": "blown_highlights",
+          "name": "Auto Repair · Blown highlights",
+          "notes": [
+            "recovered highlights"
+          ],
+          "severity": 0.021862139917695474
+        },
+        {
+          "adjust": {
+            "amount": 100.0,
+            "blacks": 0.0,
+            "clarity": 0.0,
+            "color_hue": 0.0,
+            "color_sat": 0.0,
+            "contrast": 0.0,
+            "defringe": 0.0,
+            "dehaze": 0.0,
+            "exposure": 1.1,
+            "highlights": 0.0,
+            "hue": 0.0,
+            "moire": 0.0,
+            "noise": 0.0,
+            "saturation": 0.0,
+            "shadows": 45.0,
+            "sharpness": 0.0,
+            "temp": 0.0,
+            "texture": 0.0,
+            "tint": 0.0,
+            "whites": 0.0
+          },
+          "after": {
+            "black_clip": 0.0,
+            "blueness": 17.452941688042834,
+            "chroma": 0.11517392297519986,
+            "median": 37.583999999999996,
+            "p01": 24.169599999999996,
+            "p10": 29.8166,
+            "p99": 158.882,
+            "white_clip": 0.0000974279433186793
+          },
+          "before": {
+            "black_clip": 0.0,
+            "blueness": 7.060535160411567,
+            "chroma": 0.062210177004828546,
+            "median": 18.3742,
+            "p01": 11.5198,
+            "p10": 13.728399999999999,
+            "p99": 129.40919999999997,
+            "white_clip": 0.00004245807214098235
+          },
+          "coverage": 0.30756462821754393,
+          "kind": "dark_areas",
+          "name": "Auto Repair · Dark areas",
+          "notes": [
+            "brightened",
+            "opened shadows"
+          ],
+          "severity": 0.7494327044338245
+        }
+      ],
+      "guard_amount": 1.0,
+      "kept": [
+        "colour leaning areas in the same light (likely their own colour): kept"
+      ],
+      "noise": {
+        "chroma": 0.0,
+        "luma": 0.0,
+        "score": 0.0,
+        "tiles": 0
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 101,
+    "name": "s23_moon",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [
+        "low-key or night photo: dark areas kept"
+      ],
+      "noise": {
+        "chroma": 0.00004693548544310033,
+        "luma": 0.47343552112579346,
+        "score": 0.0,
+        "tiles": 379
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 300,
+    "name": "s23_night_driveway",
+    "report": {
+      "defects": [
+        {
+          "adjust": {
+            "amount": 100.0,
+            "blacks": 0.0,
+            "clarity": 0.0,
+            "color_hue": 0.0,
+            "color_sat": 0.0,
+            "contrast": 0.0,
+            "defringe": 0.0,
+            "dehaze": 0.0,
+            "exposure": 1.1,
+            "highlights": 0.0,
+            "hue": 0.0,
+            "moire": 0.0,
+            "noise": 0.0,
+            "saturation": 0.0,
+            "shadows": 45.0,
+            "sharpness": 0.0,
+            "temp": 0.0,
+            "texture": 0.0,
+            "tint": 0.0,
+            "whites": 0.0
+          },
+          "after": {
+            "black_clip": 0.0,
+            "blueness": -3.438608800812326,
+            "chroma": 0.09241801431300392,
+            "median": 43.787,
+            "p01": 19.1604,
+            "p10": 26.426399999999997,
+            "p99": 150.57439999999997,
+            "white_clip": 0.0009545432073412431
+          },
+          "before": {
+            "black_clip": 0.0,
+            "blueness": -3.3587979600917497,
+            "chroma": 0.05719724907224646,
+            "median": 23.7874,
+            "p01": 8.002799999999999,
+            "p10": 12.148399999999999,
+            "p99": 132.9214,
+            "white_clip": 0.0009146121169942987
+          },
+          "coverage": 0.03325176006616609,
+          "kind": "dark_areas",
+          "name": "Auto Repair · Dark areas",
+          "notes": [
+            "brightened",
+            "opened shadows"
+          ],
+          "severity": 0.06894441183765745
+        }
+      ],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.012628300115466118,
+        "luma": 0.0927235558629036,
+        "score": 0.0,
+        "tiles": 1030
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 136,
+    "name": "s23_night_park",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [
+        "low-key or night photo: dark areas kept"
+      ],
+      "noise": {
+        "chroma": 0.01735490933060646,
+        "luma": 0.09428274631500244,
+        "score": 0.0,
+        "tiles": 935
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 135,
+    "name": "s23_night_scooter_lit_grass",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [
+        "low-key or night photo: dark areas kept"
+      ],
+      "noise": {
+        "chroma": 0.08397041261196136,
+        "luma": 1.5450190305709839,
+        "score": 0.08702297508716583,
+        "tiles": 28
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 273,
+    "name": "s23_overcast_driveway_backlit",
+    "report": {
+      "defects": [
+        {
+          "adjust": {
+            "amount": 100.0,
+            "blacks": 0.0,
+            "clarity": 0.0,
+            "color_hue": 0.0,
+            "color_sat": 0.0,
+            "contrast": 0.0,
+            "defringe": 0.0,
+            "dehaze": 0.0,
+            "exposure": 1.1,
+            "highlights": 0.0,
+            "hue": 0.0,
+            "moire": 0.0,
+            "noise": 0.0,
+            "saturation": 0.0,
+            "shadows": 45.0,
+            "sharpness": 0.0,
+            "temp": 0.0,
+            "texture": 0.0,
+            "tint": 0.0,
+            "whites": 0.0
+          },
+          "after": {
+            "black_clip": 0.006177997902057069,
+            "blueness": 5.67376302421784,
+            "chroma": 0.05412955494962746,
+            "median": 50.2876,
+            "p01": 1.3678,
+            "p10": 22.648600000000002,
+            "p99": 145.016,
+            "white_clip": 0.0
+          },
+          "before": {
+            "black_clip": 0.010314247967044223,
+            "blueness": 3.861916911069698,
+            "chroma": 0.036818718043413017,
+            "median": 28.858399999999996,
+            "p01": 0.5014000000000001,
+            "p10": 8.004,
+            "p99": 121.01599999999999,
+            "white_clip": 0.0
+          },
+          "coverage": 0.1651339844065337,
+          "kind": "dark_areas",
+          "name": "Auto Repair · Dark areas",
+          "notes": [
+            "brightened",
+            "opened shadows"
+          ],
+          "severity": 0.32048077274449677
+        }
+      ],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.021764282137155533,
+        "luma": 1.1298476457595825,
+        "score": 0.0054579684510827065,
+        "tiles": 340
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 416,
+    "name": "s23_park_sunset_grass",
+    "report": {
+      "defects": [
+        {
+          "adjust": {
+            "amount": 100.0,
+            "blacks": 0.0,
+            "clarity": 0.0,
+            "color_hue": 0.0,
+            "color_sat": 0.0,
+            "contrast": 0.0,
+            "defringe": 0.0,
+            "dehaze": 0.0,
+            "exposure": 0.0,
+            "highlights": -28.0,
+            "hue": 0.0,
+            "moire": 0.0,
+            "noise": 0.0,
+            "saturation": 0.0,
+            "shadows": 0.0,
+            "sharpness": 0.0,
+            "temp": 0.0,
+            "texture": 0.0,
+            "tint": 0.0,
+            "whites": -6.0
+          },
+          "after": {
+            "black_clip": 0.0,
+            "blueness": -37.47260471451455,
+            "chroma": 0.14735946295840474,
+            "median": 214.753,
+            "p01": 115.5766,
+            "p10": 200.7944,
+            "p99": 236.4574,
+            "white_clip": 0.013322330811369786
+          },
+          "before": {
+            "black_clip": 0.0,
+            "blueness": -19.933216845789186,
+            "chroma": 0.07858531818322774,
+            "median": 244.2608,
+            "p01": 115.90259999999999,
+            "p10": 219.3588,
+            "p99": 254.99999999999997,
+            "white_clip": 0.5136653311195758
+          },
+          "coverage": 0.025514907609133924,
+          "kind": "blown_highlights",
+          "name": "Auto Repair · Blown highlights",
+          "notes": [
+            "held back to keep the area bright",
+            "recovered highlights",
+            "softened clipped whites"
+          ],
+          "severity": 0.10330932784636489
+        },
+        {
+          "adjust": {
+            "amount": 100.0,
+            "blacks": 0.0,
+            "clarity": 0.0,
+            "color_hue": 0.0,
+            "color_sat": 0.0,
+            "contrast": 0.0,
+            "defringe": 0.0,
+            "dehaze": 0.0,
+            "exposure": 0.75,
+            "highlights": 0.0,
+            "hue": 0.0,
+            "moire": 0.0,
+            "noise": 0.0,
+            "saturation": 0.0,
+            "shadows": 0.0,
+            "sharpness": 0.0,
+            "temp": 0.0,
+            "texture": 0.0,
+            "tint": 0.0,
+            "whites": 0.0
+          },
+          "after": {
+            "black_clip": 0.0,
+            "blueness": -47.041890497155784,
+            "chroma": 0.2072999357551752,
+            "median": 78.6102,
+            "p01": 36.0626,
+            "p10": 52.702799999999996,
+            "p99": 118.37519999999999,
+            "white_clip": 0.0
+          },
+          "before": {
+            "black_clip": 0.0,
+            "blueness": -35.69241385371654,
+            "chroma": 0.1588422530297158,
+            "median": 57.62899999999999,
+            "p01": 26.130799999999997,
+            "p10": 37.489000000000004,
+            "p99": 95.95919999999998,
+            "white_clip": 0.0
+          },
+          "coverage": 0.10631448953038056,
+          "kind": "dark_areas",
+          "name": "Auto Repair · Dark areas",
+          "notes": [
+            "brightened"
+          ],
+          "severity": 0.03500563245710269
+        }
+      ],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.21888014674186707,
+        "luma": 1.813805341720581,
+        "score": 0.1808362901210785,
+        "tiles": 19
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 155,
+    "name": "s23_pink_gerbera",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.0,
+        "luma": 0.0,
+        "score": 0.0,
+        "tiles": 0
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 192,
+    "name": "s23_ship_sea_haze",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.0,
+        "luma": 0.0,
+        "score": 0.0,
+        "tiles": 0
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 186,
+    "name": "s23_storm_clouds_roof",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [
+        "dark things that are their own colour (well lit, or one dark material): kept"
+      ],
+      "noise": {
+        "chroma": 0.00020517699886113405,
+        "luma": 0.2236029952764511,
+        "score": 0.0,
+        "tiles": 377
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 179,
+    "name": "s23_storm_cumulus_roof",
+    "report": {
+      "defects": [],
+      "guard_amount": 1.0,
+      "kept": [
+        "dark things that are their own colour (well lit, or one dark material): kept"
+      ],
+      "noise": {
+        "chroma": 0.004699059762060642,
+        "luma": 0.27448803186416626,
+        "score": 0.0,
+        "tiles": 308
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  },
+  {
+    "ms": 266,
+    "name": "s23_storm_field_dead_tree",
+    "report": {
+      "defects": [
+        {
+          "adjust": {
+            "amount": 100.0,
+            "blacks": 0.0,
+            "clarity": 0.0,
+            "color_hue": 0.0,
+            "color_sat": 0.0,
+            "contrast": 0.0,
+            "defringe": 0.0,
+            "dehaze": 0.0,
+            "exposure": 1.1,
+            "highlights": 0.0,
+            "hue": 0.0,
+            "moire": 0.0,
+            "noise": 0.0,
+            "saturation": 0.0,
+            "shadows": 45.0,
+            "sharpness": 0.0,
+            "temp": 0.0,
+            "texture": 0.0,
+            "tint": 0.0,
+            "whites": 0.0
+          },
+          "after": {
+            "black_clip": 0.0,
+            "blueness": -41.63168014350748,
+            "chroma": 0.19819332414192878,
+            "median": 73.7706,
+            "p01": 12.1444,
+            "p10": 29.320199999999996,
+            "p99": 167.6988,
+            "white_clip": 0.0004282194486195315
+          },
+          "before": {
+            "black_clip": 0.0034928646070234927,
+            "blueness": -29.87452637544248,
+            "chroma": 0.1441624856161047,
+            "median": 46.28,
+            "p01": 4.2126,
+            "p10": 15.277999999999999,
+            "p99": 127.88099999999999,
+            "white_clip": 0.0
+          },
+          "coverage": 0.05936989379084864,
+          "kind": "dark_areas",
+          "name": "Auto Repair · Dark areas",
+          "notes": [
+            "brightened",
+            "opened shadows"
+          ],
+          "severity": 0.06354540023894863
+        }
+      ],
+      "guard_amount": 1.0,
+      "kept": [],
+      "noise": {
+        "chroma": 0.0,
+        "luma": 0.0,
+        "score": 0.0,
+        "tiles": 0
+      },
+      "replaced": 0,
+      "scene": true
+    }
+  }
+]

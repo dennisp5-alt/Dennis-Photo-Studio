@@ -1,0 +1,20 @@
+s23_campfire: no repairs in 113 ms; scene yes; noise 0.00; kept ["low-key or night photo: dark areas kept"]; 
+s23_cat_garden_sun: no repairs in 194 ms; scene yes; noise 0.78; kept []; 
+s23_cumulus_antenna: no repairs in 166 ms; scene yes; noise 0.00; kept []; 
+s23_cumulus_blue: no repairs in 168 ms; scene yes; noise 0.00; kept []; 
+s23_duck_black_water: 1 repair(s) in 174 ms; scene yes; noise 0.00; kept ["low-key or night photo: dark areas kept"]; [Blown highlights cov 0.01: exp +0.00 hi -32 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 226->206 clip 0.407->0.003]
+s23_dusk_park_pond: no repairs in 182 ms; scene yes; noise 0.00; kept []; 
+s23_flying_foxes_blue_sky: no repairs in 165 ms; scene yes; noise 0.00; kept []; 
+s23_koala_fur: no repairs in 197 ms; scene yes; noise 1.00; kept []; 
+s23_lorikeet_shade: 2 repair(s) in 318 ms; scene yes; noise 0.00; kept ["colour leaning areas in the same light (likely their own colour): kept"]; [Blown highlights cov 0.00: exp +0.00 hi -16 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 250->231 clip 0.654->0.011] [Dark areas cov 0.31: exp +1.10 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 18->38 clip 0.000->0.000]
+s23_moon: no repairs in 101 ms; scene yes; noise 0.00; kept ["low-key or night photo: dark areas kept"]; 
+s23_night_driveway: 1 repair(s) in 300 ms; scene yes; noise 0.00; kept []; [Dark areas cov 0.03: exp +1.10 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 24->44 clip 0.001->0.001]
+s23_night_park: no repairs in 136 ms; scene yes; noise 0.00; kept ["low-key or night photo: dark areas kept"]; 
+s23_night_scooter_lit_grass: no repairs in 135 ms; scene yes; noise 0.09; kept ["low-key or night photo: dark areas kept"]; 
+s23_overcast_driveway_backlit: 1 repair(s) in 273 ms; scene yes; noise 0.01; kept []; [Dark areas cov 0.17: exp +1.10 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 29->50 clip 0.000->0.000]
+s23_park_sunset_grass: 2 repair(s) in 416 ms; scene yes; noise 0.18; kept []; [Blown highlights cov 0.03: exp +0.00 hi -28 sh 0 wh -6 nr 0 t 0 ti 0 dh 0 amt 100 | median 244->215 clip 0.514->0.013] [Dark areas cov 0.11: exp +0.75 hi 0 sh 0 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 58->79 clip 0.000->0.000]
+s23_pink_gerbera: no repairs in 155 ms; scene yes; noise 0.00; kept []; 
+s23_ship_sea_haze: no repairs in 192 ms; scene yes; noise 0.00; kept []; 
+s23_storm_clouds_roof: no repairs in 186 ms; scene yes; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept"]; 
+s23_storm_cumulus_roof: no repairs in 179 ms; scene yes; noise 0.00; kept ["dark things that are their own colour (well lit, or one dark material): kept"]; 
+s23_storm_field_dead_tree: 1 repair(s) in 266 ms; scene yes; noise 0.00; kept []; [Dark areas cov 0.06: exp +1.10 hi 0 sh 45 wh 0 nr 0 t 0 ti 0 dh 0 amt 100 | median 46->74 clip 0.000->0.000]
