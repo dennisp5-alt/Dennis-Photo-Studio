@@ -41,7 +41,7 @@ jobs:
           assert 'private var smartAutoBusy = false' in vm
           assert 'fun smartAutoWbStatus(' in vm and 'fun smartAutoSummary(' in vm
           g=Path('apps/lightcraft-android/android/gradle.properties').read_text()
-          assert 'lightcraft.version=0.6.33-beta.4' in g and 'lightcraft.versionCode=63304' in g
+          assert 'lightcraft.version=0.6.33-beta.5' in g and 'lightcraft.versionCode=63305' in g
           assert 'com.dennis.lumaworks.autofix.v0632' in Path(
               'apps/lightcraft-android/android/app/build.gradle.kts').read_text()
           m=Path('crates/engine/src/cmd/masks.rs').read_text()
@@ -124,6 +124,7 @@ jobs:
         run: |
           mkdir -p eval/out
           cargo +1.99.0 run -p lightcraft-pipeline --example auto_repair_compare --locked -- eval/in eval/out --defects
+          cargo +1.99.0 run -p lightcraft-pipeline --example auto_repair_compare --locked -- crates/pipeline/tests/photos eval/out/s23
       - name: Publish the comparison to the eval branch
         continue-on-error: true
         env:
@@ -140,7 +141,7 @@ jobs:
           git commit -qm "Auto Repair A/B ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${TOKEN}@github.com/${REPO}.git" eval:eval/lumaworks-v0633-auto-repair
       - name: Smart Auto, colour and tone regression tests
-        run: cargo +1.99.0 test -p lightcraft-pipeline --locked --lib
+        run: cargo +1.99.0 test -p lightcraft-pipeline --locked --lib --test s23_photos
       - name: Engine type-check (develop.auto + develop.autoRepair)
         run: cargo +1.99.0 check -p lightcraft-engine --locked
       - name: Engine Smart Auto command tests (preview equals one-tap, WB kept)

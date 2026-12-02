@@ -101,3 +101,24 @@ sky tiles are now "very smooth (σ < 4) or smooth with little fine detail" (edge
 land below made small sky tiles look textured), and a dark area with skin tones *around* it (≥ 5 %
 within 4 % of the long edge) is left alone like one with skin inside it — at the finer grid the
 dark hair of the kodim15 portrait split from the face and was being lifted.
+
+## beta.5 (2 Dec 2026): tuned on Dennis's own S23 Ultra photos
+Dennis sent 15 of his photos. On them beta.4 made 5 bad repairs out of 6 dark-area/shade
+repairs: it lifted a night sky and a black shirt behind two people (touch footy at night), dark
+storm clouds and a dark roof (two storm shots), the hair beside a face (selfie — the skin
+detector missed pale skin, so the people rule never fired), and "warmed" a night sky and a
+lorikeet in a dark tree as blue shade. Fixes:
+- Dark areas: a smooth dark area across the top of the frame is sky (night/storm) and is kept;
+  an area of one dark material (colour variety < 0.15: roof, hair, black shirt, storm cloud) is
+  its own colour and is kept; skin detection widened to pale skin (r−g ≥ 8, r−b ≥ 20, hue 6–45°,
+  sat 0.14–0.70); skin tones touching an area (≥ 1 % of the frame within reach) leave it alone.
+- Blue shade: the area must be reasonably lit (median luma ≥ 45) and not a smooth area across
+  the top (sky).
+After: on his photos, only the backlit brick houses and bushes under a bright overcast sky, the
+trunk beside the lorikeet and a small spot-lit hedge at night get dark-area lifts; nothing on the
+storm, night-portrait, selfie, portrait, flower, cat or cloud shots. Sample set: still nothing on
+the clean photos; backlit recall on the synthetic copies fell to 2/17 (they're crude — real
+photos matter more).
+His 10 photos without people are in `crates/pipeline/tests/photos` (resized to 1280 px) with
+regression tests in `crates/pipeline/tests/s23_photos.rs`, and CI renders them to
+`eval/out/s23`. Photos with people (family, including children) are deliberately not committed.

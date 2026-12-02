@@ -325,6 +325,7 @@ pub struct Detection {
 struct Frame8 {
     w: usize,
     h: usize,
+    img: Vec<[u8; 4]>,
     l: Vec<f32>,
     /// How light a pixel looks: luma, or most of its brightest channel for strong colours
     /// (a saturated red hat has a low luma but is not dark).
@@ -352,17 +353,14 @@ impl Frame8 {
             .zip(&l)
             .map(|(p, &y)| {
                 let (r, g, b) = (p[0] as f32, p[1] as f32, p[2] as f32);
-                if !(r > g
-                    && g > b
-                    && r - g >= 10.0
-                    && r - b >= 25.0
-                    && (20.0..=235.0).contains(&y))
+                // broad enough for pale, freckled and deep skin alike
+                if !(r > g && g > b && r - g >= 8.0 && r - b >= 20.0 && (20.0..=240.0).contains(&y))
                 {
                     return false;
                 }
                 let hue = 60.0 * (g - b) / (r - b);
                 let sat = (r - b) / r;
-                (8.0..=42.0).contains(&hue) && (0.18..=0.68).contains(&sat)
+                (6.0..=45.0).contains(&hue) && (0.14..=0.70).contains(&sat)
             })
             .collect();
         let mut skin = vec![false; raw.len()];
@@ -379,6 +377,7 @@ impl Frame8 {
         Frame8 {
             w,
             h,
+            img: img.to_vec(),
             p90: q(0.90),
             median: q(0.50),
             l,
@@ -496,8 +495,8 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
         .map(|i| local.data[i] < 62.0 && f.v[i] < 95.0)
         .collect();
     let mut core = vec![0f32; n];
-    let (mut area, mut silhouettes, mut lit, mut skin_kept, mut darkness) =
-        (0usize, 0usize, 0usize, 0usize, 0.0f64);
+    let (mut area, mut silhouettes, mut lit, mut skin_kept, mut sky_kept, mut darkness) =
+        (0usize, 0usize, 0usize, 0usize, 0usize, 0.0f64);
     for comp in components(&on, f.w, f.h) {
         if (comp.len() as f64) < 0.025 * n as f64 {
             continue;
@@ -551,7 +550,47 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
             }
         }
         let skin_near = skin_around as f64 / around.max(1) as f64;
-        if skin_share >= 0.10 || skin_near >= 0.05 {
+        // a face or arms touching a big dark area (a night sky behind people, a black shirt)
+        // count however small a share of that area they are
+        let skin_touch = skin_around as f64 / n as f64;
+        // where the area sits and how many colours it holds
+        let (mut su, mut sv, mut su2, mut sv2, mut np) = (0f64, 0f64, 0f64, 0f64, 0f64);
+        let (mut top, mut touches_top) = (0usize, false);
+        for &i in &comp {
+            if i / f.w < f.h * 45 / 100 {
+                top += 1;
+            }
+            touches_top |= i / f.w == 0;
+            if f.v[i] >= 20.0 {
+                let (u, v) = lean(&f.img[i]);
+                let (u, v) = (u as f64, v as f64);
+                su += u;
+                sv += v;
+                su2 += u * u;
+                sv2 += v * v;
+                np += 1.0;
+            }
+        }
+        let variety = if np > 0.0 {
+            ((su2 / np - (su / np).powi(2)).max(0.0) + (sv2 / np - (sv / np).powi(2)).max(0.0))
+                .sqrt()
+        } else {
+            0.0
+        };
+        // A dark sky (night, a storm) fills the top of the frame and is smooth. It is the
+        // mood of the photo, not a missing exposure.
+        if touches_top && top as f64 >= 0.6 * comp.len() as f64 && t < 2.0 {
+            sky_kept += 1;
+            continue;
+        }
+        // One dark material — a roof, hair, a black shirt, a tree trunk, a storm cloud — is
+        // that thing's own colour. A foreground in shadow holds many (grass, path, walls,
+        // bushes, people's clothes).
+        if variety < 0.15 {
+            lit += 1;
+            continue;
+        }
+        if skin_share >= 0.10 || skin_near >= 0.05 || skin_touch >= 0.01 {
             skin_kept += 1;
             continue;
         }
@@ -563,7 +602,10 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
     }
     if lit > 0 && area == 0 {
         out.kept
-            .push("dark subjects that are well lit (their own colour): kept");
+            .push("dark things that are their own colour (well lit, or one dark material): kept");
+    }
+    if sky_kept > 0 {
+        out.kept.push("dark sky (night or storm): kept");
     }
     if skin_kept > 0 {
         out.kept
@@ -887,7 +929,24 @@ fn detect_casts(f: &Frame8, img: &[[u8; 4]], out: &mut Detection) {
             let lean_tiles: Vec<f32> = grp.iter().filter_map(|&t| lean_t[t].map(|l| l.0)).collect();
             let blue = !lean_tiles.is_empty()
                 && lean_tiles.iter().sum::<f32>() / (lean_tiles.len() as f32) <= -0.05;
-            if ref_tiles.len() < 4 || !light_changes || variety < 0.12 || !blue {
+            // Shade is still daylight: an area this dark (night sky, the inside of a tree) has
+            // too little light for its colour to mean anything. And a smooth area across the
+            // top of the frame is sky, not shade.
+            let gl: Vec<f32> = grp
+                .iter()
+                .flat_map(|&t| g.pixels(f, t))
+                .map(|i| f.l[i])
+                .collect();
+            let lit_enough = quantile_f32(&gl, 0.5) >= 45.0;
+            let top_rows = grp.iter().filter(|&&t| t / g.tw < g.th * 45 / 100).count();
+            let skyish = grp.iter().any(|&t| t / g.tw == 0) && top_rows * 10 >= grp.len() * 6;
+            if ref_tiles.len() < 4
+                || !light_changes
+                || variety < 0.12
+                || !blue
+                || !lit_enough
+                || skyish
+            {
                 painted = true;
                 continue;
             }
@@ -1630,8 +1689,9 @@ mod tests {
         // bright sky, a textured dark subject in the lower middle
         let backlit = frame(w, h, |x, y| {
             if (60..140).contains(&x) && y > 50 {
-                let v = (35 + texture(x, y) * 3) as u8;
-                [v, v, v]
+                let v = (35 + texture(x, y) * 3) as f32;
+                let m = mix(x, y);
+                [(v * m[0]) as u8, (v * m[1]) as u8, (v * m[2]) as u8]
             } else {
                 [215, 220, 230]
             }
@@ -1716,16 +1776,35 @@ mod tests {
     }
 
     /// Linear test source from sRGB levels.
+    /// Linear test source from sRGB levels; levels below 100 get the mix of colours a real
+    /// shadowed foreground has (grass, earth, grey path).
     fn src(w: usize, h: usize, f: impl Fn(usize, usize) -> u8) -> Rgb32f {
-        Rgb32f::from_fn(w, h, |x, y| {
-            let x8 = f(x, y) as f32 / 255.0;
-            let v = if x8 <= 0.04045 {
+        let lin = |x8: f32| {
+            let x8 = (x8 / 255.0).clamp(0.0, 1.0);
+            if x8 <= 0.04045 {
                 x8 / 12.92
             } else {
                 ((x8 + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        Rgb32f::from_fn(w, h, |x, y| {
+            let v = f(x, y) as f32;
+            let tint = if v < 100.0 {
+                mix(x, y)
+            } else {
+                [1.0, 1.0, 1.0]
             };
-            [v, v, v]
+            [lin(v * tint[0]), lin(v * tint[1]), lin(v * tint[2])]
         })
+    }
+
+    /// Per-channel factors for a varied shadowed scene.
+    fn mix(x: usize, y: usize) -> [f32; 3] {
+        match (x / 14 + y / 11) % 3 {
+            0 => [0.75, 1.15, 0.7],
+            1 => [0.85, 0.95, 1.25],
+            _ => [1.0, 1.0, 1.05],
+        }
     }
 
     #[test]
