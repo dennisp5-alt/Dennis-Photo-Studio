@@ -120,6 +120,14 @@ fn smart_auto_repairs_land_as_replaceable_masks_and_keep_the_persons_own() {
     let r=s.execute("develop.auto",&json!({"effects":false,"detail":false})).unwrap();
     assert!(r["effects"].is_null() && r["detail"].is_null());
     assert_eq!(active_dev(&s).effects.texture,-37.0,"left alone when asked");
+    // the app's scene labels are used when well formed and ignored otherwise
+    let labels=vec![2u8;128*128];
+    let r=s.execute("develop.auto",&json!({"scene":{"side":128,"labels":labels}})).unwrap();
+    assert_eq!(r["repair"]["scene"],json!(true));
+    let r=s.execute("develop.auto",&json!({"scene":{"side":128,"labels":[2,2,2]}})).unwrap();
+    assert_eq!(r["repair"]["scene"],json!(false));
+    let r=s.execute("develop.autoRepair",&json!({"scene":{"side":128,"labels":labels}})).unwrap();
+    assert_eq!(r["scene"],json!(true));
     let before=repairs(&s);
     let r=s.execute("develop.auto",&json!({"repair":false})).unwrap();
     assert!(r["repair"].is_null());

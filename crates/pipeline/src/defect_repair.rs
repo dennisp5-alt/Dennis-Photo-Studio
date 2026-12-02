@@ -76,6 +76,8 @@ pub enum DefectKind {
     CoolCast,
     /// Distant parts veiled by haze while the foreground is clear.
     Haze,
+    /// People in front of a bright light (sky, window), left in shadow (needs the scene map).
+    BacklitPeople,
 }
 
 impl DefectKind {
@@ -86,6 +88,7 @@ impl DefectKind {
             DefectKind::NoisyShadows => "Noisy shadows",
             DefectKind::CoolCast => "Blue shade",
             DefectKind::Haze => "Haze",
+            DefectKind::BacklitPeople => "Backlit people",
         }
     }
 }
@@ -127,12 +130,77 @@ pub struct AutoRepairReport {
     pub guard_amount: f64,
     /// Repairs replaced from an earlier run.
     pub replaced: usize,
+    /// Whether the scene model's map was used.
+    pub scene: bool,
 }
 
 pub struct AutoRepair {
     pub report: AutoRepairReport,
     /// The repair masks, ids from `first_id` on.
     pub masks: Vec<Mask>,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scene map (v0.6.33-beta.6)
+
+/// What a part of the photo is, from the app's on-device scene model (SegFormer-B0 trained on
+/// ADE20K's 150 classes), grouped the way Auto Repair needs it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Group {
+    #[default]
+    Other,
+    Sky,
+    Person,
+    Vegetation,
+    Building,
+    Ground,
+    Water,
+    /// Mountains, hills, rock: what distance haze lies over.
+    Terrain,
+}
+
+impl Group {
+    /// The group of an ADE20K class id (zero-based, as the model outputs it).
+    pub fn of_ade(class: u8) -> Group {
+        match class {
+            2 => Group::Sky,
+            12 => Group::Person,
+            4 | 9 | 17 | 29 | 66 | 72 => Group::Vegetation,
+            0 | 1 | 8 | 14 | 25 | 32 | 38 | 48 | 79 | 84 => Group::Building,
+            3 | 6 | 11 | 13 | 46 | 52 | 53 | 54 | 59 | 91 | 94 | 121 => Group::Ground,
+            21 | 26 | 60 | 104 | 109 | 113 | 128 => Group::Water,
+            16 | 34 | 68 => Group::Terrain,
+            _ => Group::Other,
+        }
+    }
+}
+
+/// The scene model's labels: `side × side` ADE20K class ids over the uncropped, oriented photo
+/// stretched to a square (the same frame stored segmentations use).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneMap {
+    pub side: usize,
+    pub labels: Vec<u8>,
+}
+
+impl SceneMap {
+    pub fn new(side: usize, labels: Vec<u8>) -> Option<SceneMap> {
+        (side >= 8 && side <= 1024 && labels.len() == side * side)
+            .then_some(SceneMap { side, labels })
+    }
+
+    /// The group at normalized oriented coordinates (0..1); outside the photo is `Other`.
+    pub fn at(&self, u: f64, v: f64) -> Group {
+        if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+            return Group::Other;
+        }
+        let (x, y) = (
+            (u * self.side as f64) as usize,
+            (v * self.side as f64) as usize,
+        );
+        Group::of_ade(self.labels[y.min(self.side - 1) * self.side + x.min(self.side - 1)])
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -333,12 +401,15 @@ struct Frame8 {
     /// Skin-coloured blobs (any depth of skin; some wood, brick and sand too).
     skin: Vec<bool>,
     maxc: Vec<u8>,
+    /// What each pixel is (all `Other` without a scene map).
+    group: Vec<Group>,
+    has_scene: bool,
     p90: f32,
     median: f32,
 }
 
 impl Frame8 {
-    fn new(img: &[[u8; 4]], w: usize, h: usize) -> Frame8 {
+    fn new(img: &[[u8; 4]], w: usize, h: usize, scene: Option<&[Group]>) -> Frame8 {
         let l: Vec<f32> = img.iter().map(luma8).collect();
         let maxc: Vec<u8> = img.iter().map(|p| p[0].max(p[1]).max(p[2])).collect();
         let v = l
@@ -378,6 +449,10 @@ impl Frame8 {
             w,
             h,
             img: img.to_vec(),
+            group: scene
+                .filter(|g| g.len() == w * h)
+                .map_or_else(|| vec![Group::Other; w * h], |g| g.to_vec()),
+            has_scene: scene.is_some_and(|g| g.len() == w * h),
             p90: q(0.90),
             median: q(0.50),
             l,
@@ -491,8 +566,29 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
             .map(|(a, b)| (a - b).abs())
             .collect();
     let tex = blur(&plane_from(f.w, f.h, hp), 0.03 * f.long());
+    // With the scene map, sky and water (dark by nature) are never dark areas, and people (with
+    // a margin for hair and hands the coarse map misses) are handled by their own repair.
+    let people_near: Vec<f32> = if f.has_scene {
+        let p: Vec<f32> = f
+            .group
+            .iter()
+            .map(|g| if *g == Group::Person { 1.0 } else { 0.0 })
+            .collect();
+        blur(&plane_from(f.w, f.h, p), 0.02 * f.long())
+            .data
+            .iter()
+            .map(|a| (a * 8.0).min(1.0))
+            .collect()
+    } else {
+        vec![0.0; n]
+    };
     let on: Vec<bool> = (0..n)
-        .map(|i| local.data[i] < 62.0 && f.v[i] < 95.0)
+        .map(|i| {
+            local.data[i] < 62.0
+                && f.v[i] < 95.0
+                && !matches!(f.group[i], Group::Sky | Group::Water)
+                && people_near[i] < 0.5
+        })
         .collect();
     let mut core = vec![0f32; n];
     let (mut area, mut silhouettes, mut lit, mut skin_kept, mut sky_kept, mut darkness) =
@@ -590,7 +686,9 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
             lit += 1;
             continue;
         }
-        if skin_share >= 0.10 || skin_near >= 0.05 || skin_touch >= 0.01 {
+        // (with the scene map people are already out of the area, and the colour guess,
+        // which also fires on wood and earth, is not needed)
+        if !f.has_scene && (skin_share >= 0.10 || skin_near >= 0.05 || skin_touch >= 0.01) {
             skin_kept += 1;
             continue;
         }
@@ -621,7 +719,9 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
     let grown = blur(&plane_from(f.w, f.h, core), 0.025 * f.long());
     let alpha: Vec<f32> = (0..n)
         .map(|i| {
-            let a = (grown.data[i] * 1.6).min(1.0) * (1.0 - smooth(110.0, 185.0, f.l[i]));
+            let a = (grown.data[i] * 1.6).min(1.0)
+                * (1.0 - smooth(110.0, 185.0, f.l[i]))
+                * (1.0 - people_near[i]);
             // a Select Subject mask: the subject gets the full repair, the rest a lighter one
             match subject {
                 Some(s) => a * (0.55 + 0.45 * s[i]),
@@ -633,6 +733,79 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
     let severity = (darkness / n as f64 / 0.25).min(1.0);
     out.found.push(Found {
         kind: DefectKind::DarkAreas,
+        alpha,
+        severity,
+    });
+}
+
+/// Backlit people (scene map only): a person much darker than a background that is a light
+/// source — a bright sky or window near clipping around them. The decision rests on the light
+/// behind them, never on skin colour, and the repair lifts each whole person evenly, so every
+/// skin tone is treated the same. A person in front of a pale wall or in a night scene is left.
+fn detect_backlit_people(f: &Frame8, out: &mut Detection) {
+    if !f.has_scene {
+        return;
+    }
+    let n = f.l.len();
+    let person: Vec<bool> = f.group.iter().map(|g| *g == Group::Person).collect();
+    if (person.iter().filter(|&&b| b).count() as f64) < 0.03 * n as f64 {
+        return;
+    }
+    let lin = |v: f32| srgb_to_linear(v as f64).max(1e-5);
+    let mut keep = vec![0f32; n];
+    let (mut kept, mut not_backlit, mut stops_sum) = (0usize, 0usize, 0.0f64);
+    for comp in components(&person, f.w, f.h) {
+        if (comp.len() as f64) < 0.01 * n as f64 {
+            continue;
+        }
+        let mut own = vec![0f32; n];
+        for &i in &comp {
+            own[i] = 1.0;
+        }
+        let near = blur(&plane_from(f.w, f.h, own), 0.06 * f.long());
+        let ring: Vec<f32> = (0..n)
+            .filter(|&i| !person[i] && near.data[i] > 0.05)
+            .map(|i| f.v[i])
+            .collect();
+        if ring.len() < 50 {
+            continue;
+        }
+        let bright = ring.iter().filter(|&&v| v >= 235.0).count() as f64 / ring.len() as f64;
+        let ring_med = quantile_f32(&ring, 0.5);
+        let pv: Vec<f32> = comp.iter().map(|&i| f.v[i]).collect();
+        let person_med = quantile_f32(&pv, 0.5);
+        let stops = (lin(ring_med) / lin(person_med)).log2();
+        if stops < 1.5 {
+            continue;
+        }
+        if bright < 0.25 {
+            not_backlit += 1;
+            continue;
+        }
+        kept += comp.len();
+        stops_sum += stops * comp.len() as f64;
+        for &i in &comp {
+            keep[i] = 1.0;
+        }
+    }
+    if not_backlit > 0 && kept == 0 {
+        out.kept
+            .push("people darker than a background that is not a light source: kept");
+    }
+    if kept == 0 {
+        return;
+    }
+    // the whole person, softly edged, with rim light and bright clothing protected
+    let soft = blur(&plane_from(f.w, f.h, keep), 1.5);
+    let alpha: Vec<f32> = soft
+        .data
+        .iter()
+        .zip(&f.l)
+        .map(|(a, &l)| (a * 1.3).min(1.0) * (1.0 - smooth(200.0, 240.0, l)))
+        .collect();
+    let severity = (stops_sum / kept as f64 / 3.0).min(1.0);
+    out.found.push(Found {
+        kind: DefectKind::BacklitPeople,
         alpha,
         severity,
     });
@@ -818,6 +991,14 @@ fn detect_casts(f: &Frame8, img: &[[u8; 4]], out: &mut Detection) {
             }
         }
         level[t] /= tot.max(1) as f64;
+        // sky and water are blue by nature, never shade
+        let skywater = g
+            .pixels(f, t)
+            .filter(|&i| matches!(f.group[i], Group::Sky | Group::Water))
+            .count();
+        if f.has_scene && skywater * 2 > tot {
+            continue;
+        }
         if tot > 0 && n * 4 >= tot {
             let l = (su / n as f32, sv / n as f32);
             *slot = Some(l);
@@ -1023,9 +1204,29 @@ fn detect_haze(f: &Frame8, img: &[[u8; 4]], out: &mut Detection) {
         let dc = quantile_f32(&mins, 0.05);
         let spread = quantile_f32(&ls, 0.95) - quantile_f32(&ls, 0.05);
         dark[t] = dc;
-        // sky: smooth (blue sky, haze-free cloud) or very bright
-        if ((sd < 4.0 || (sd < 6.0 && fine < 1.0)) && mean > 90.0) || mean > 235.0 {
+        // sky: from the scene map when there is one; otherwise smooth or very bright
+        let (sky_px, land_px) =
+            g.pixels(f, t)
+                .fold((0usize, 0usize), |(s, l), i| match f.group[i] {
+                    Group::Sky => (s + 1, l),
+                    Group::Terrain | Group::Vegetation | Group::Building => (s, l + 1),
+                    _ => (s, l),
+                });
+        let is_sky = if f.has_scene {
+            sky_px * 10 >= ls.len() * 6
+        } else {
+            ((sd < 4.0 || (sd < 6.0 && fine < 1.0)) && mean > 90.0) || mean > 235.0
+        };
+        if is_sky {
             sky[t] = true;
+            continue;
+        }
+        // haze lies over distant land (hills, trees, buildings), never over sky or water
+        if f.has_scene && land_px * 2 < ls.len() {
+            if dc < 45.0 {
+                clear.push(dc);
+                clear_y.push((t / g.tw) as f32);
+            }
             continue;
         }
         // A veil lifts the blacks, flattens contrast and washes colour out; there is still fine
@@ -1124,13 +1325,27 @@ pub fn detect(
     noise: &NoiseEstimate,
     lifted: bool,
 ) -> Detection {
+    detect_with_scene(img, w, h, subject, noise, lifted, None)
+}
+
+/// [`detect`] with the scene model's groups for every pixel of the render, when available.
+pub fn detect_with_scene(
+    img: &[[u8; 4]],
+    w: usize,
+    h: usize,
+    subject: Option<&[f32]>,
+    noise: &NoiseEstimate,
+    lifted: bool,
+    scene: Option<&[Group]>,
+) -> Detection {
     let mut out = Detection::default();
     if w < 16 || h < 16 || img.len() != w * h {
         return out;
     }
-    let f = Frame8::new(img, w, h);
+    let f = Frame8::new(img, w, h, scene);
     detect_blown(&f, &mut out);
     detect_dark(&f, subject, &mut out);
+    detect_backlit_people(&f, &mut out);
     let dark = out
         .found
         .iter()
@@ -1271,6 +1486,7 @@ fn tune_dark(
     before: &RegionStats,
     rest: Option<&RegionStats>,
     noise: &NoiseEstimate,
+    cap: f64,
     notes: &mut Vec<&'static str>,
 ) -> Option<LocalAdjustments> {
     let rest_median = rest.map_or(170.0, |r| r.median);
@@ -1278,7 +1494,7 @@ fn tune_dark(
     if goal - before.median < 10.0 {
         return None;
     }
-    let max_ev = 1.1 * (1.0 - 0.5 * noise.score);
+    let max_ev = cap * (1.0 - 0.5 * noise.score);
     let mut e = (srgb_to_linear(goal) / srgb_to_linear(before.median.max(1.0)))
         .log2()
         .clamp(0.0, max_ev);
@@ -1405,6 +1621,17 @@ fn tune_haze(
 /// it) as `s` edits it. Earlier repairs in `s` are ignored and replaced; the returned masks take
 /// ids from the first id `s` has free once they are gone.
 pub fn auto_repair(src: &Rgb32f, info: &SourceInfo, s: &DevelopSettings) -> AutoRepair {
+    auto_repair_with_scene(src, info, s, None)
+}
+
+/// [`auto_repair`] knowing what is in the photo: the app's scene model labels (sky, people,
+/// trees, buildings, ground, water, hills) take the place of guesses from colour and texture.
+pub fn auto_repair_with_scene(
+    src: &Rgb32f,
+    info: &SourceInfo,
+    s: &DevelopSettings,
+    scene: Option<&SceneMap>,
+) -> AutoRepair {
     let mut report = AutoRepairReport {
         guard_amount: 1.0,
         replaced: s.masks.iter().filter(|m| is_auto_repair(m)).count(),
@@ -1465,7 +1692,25 @@ pub fn auto_repair(src: &Rgb32f, info: &SourceInfo, s: &DevelopSettings) -> Auto
         || clean.light.shadows > 20.0
         || clean.curve.shadows > 8.0
         || clean.curve.darks > 8.0;
-    let found = detect(&base, w, h, subject.as_deref(), &report.noise, lifted);
+    let groups: Option<Vec<Group>> = scene.map(|map| {
+        let o2n = frame.out_to_norm(w, h);
+        (0..w * h)
+            .map(|i| {
+                let n = o2n.apply(Point::new((i % w) as f64 + 0.5, (i / w) as f64 + 0.5));
+                map.at(n.x, n.y)
+            })
+            .collect()
+    });
+    report.scene = groups.is_some();
+    let found = detect_with_scene(
+        &base,
+        w,
+        h,
+        subject.as_deref(),
+        &report.noise,
+        lifted,
+        groups.as_deref(),
+    );
     report.kept = found.kept;
 
     let mut work = analysis.clone();
@@ -1513,6 +1758,24 @@ pub fn auto_repair(src: &Rgb32f, info: &SourceInfo, s: &DevelopSettings) -> Auto
             let adjust = match d.kind {
                 DefectKind::BlownHighlights => Some(tune_blown(&measure, &before, &mut notes))
                     .filter(|a| a.highlights != 0.0 || a.whites != 0.0),
+                DefectKind::BacklitPeople => {
+                    // gently: a fill light, not a new exposure
+                    let rest_w: Vec<f64> = alpha.iter().map(|a| 1.0 - a).collect();
+                    let rest = (coverage < 0.97).then(|| region_stats(&before_img, &rest_w));
+                    let a = tune_dark(
+                        &measure,
+                        &new_whites,
+                        &before,
+                        rest.as_ref(),
+                        &report.noise,
+                        0.7,
+                        &mut notes,
+                    );
+                    a.map(|mut a| {
+                        a.shadows = a.shadows.min(25.0);
+                        a
+                    })
+                }
                 DefectKind::DarkAreas => {
                     let rest_w: Vec<f64> = alpha.iter().map(|a| 1.0 - a).collect();
                     let rest = (coverage < 0.97).then(|| region_stats(&before_img, &rest_w));
@@ -1522,6 +1785,7 @@ pub fn auto_repair(src: &Rgb32f, info: &SourceInfo, s: &DevelopSettings) -> Auto
                         &before,
                         rest.as_ref(),
                         &report.noise,
+                        1.1,
                         &mut notes,
                     )
                 }
@@ -2107,6 +2371,129 @@ mod tests {
             hz.before,
             hz.after
         );
+    }
+
+    #[test]
+    fn ade_classes_group_as_auto_repair_needs() {
+        assert_eq!(Group::of_ade(2), Group::Sky);
+        assert_eq!(Group::of_ade(12), Group::Person);
+        assert_eq!(Group::of_ade(4), Group::Vegetation);
+        assert_eq!(Group::of_ade(25), Group::Building);
+        assert_eq!(Group::of_ade(6), Group::Ground);
+        assert_eq!(Group::of_ade(26), Group::Water);
+        assert_eq!(Group::of_ade(16), Group::Terrain);
+        assert_eq!(Group::of_ade(126), Group::Other);
+        let labels = (0..64)
+            .map(|i| match (i % 8 >= 4, i / 8 >= 4) {
+                (_, false) => 2,
+                (false, true) => 12,
+                (true, true) => 4,
+            })
+            .collect();
+        let map = SceneMap::new(8, labels).unwrap();
+        assert_eq!(map.at(0.2, 0.2), Group::Sky);
+        assert_eq!(map.at(0.2, 0.8), Group::Person);
+        assert_eq!(map.at(0.8, 0.8), Group::Vegetation);
+        assert_eq!(map.at(1.2, 0.5), Group::Other);
+        assert!(SceneMap::new(4, vec![0; 15]).is_none());
+    }
+
+    /// A person (any colouring) in the lower middle against `bg`; groups to match.
+    fn person_scene(
+        w: usize,
+        h: usize,
+        person: [u8; 3],
+        bg: [u8; 3],
+    ) -> (Vec<[u8; 4]>, Vec<Group>) {
+        let inside = |x: usize, y: usize| (70..150).contains(&x) && y > 45;
+        let img = frame(w, h, |x, y| {
+            if inside(x, y) {
+                let t = texture(x, y) * 2;
+                [
+                    (person[0] as i32 + t) as u8,
+                    (person[1] as i32 + t) as u8,
+                    (person[2] as i32 + t) as u8,
+                ]
+            } else {
+                bg
+            }
+        });
+        let groups = (0..w * h)
+            .map(|i| {
+                if inside(i % w, i / w) {
+                    Group::Person
+                } else {
+                    Group::Sky
+                }
+            })
+            .collect();
+        (img, groups)
+    }
+
+    #[test]
+    fn backlit_people_are_found_from_the_light_behind_them_not_their_skin() {
+        let (w, h) = (224, 168);
+        let n = NoiseEstimate::default();
+        // in front of a blown-out sky: backlit, whatever their colouring
+        for person in [[70, 52, 42], [40, 30, 26], [60, 58, 60]] {
+            let (img, g) = person_scene(w, h, person, [246, 248, 252]);
+            let d = detect_with_scene(&img, w, h, None, &n, false, Some(&g));
+            let p = d
+                .found
+                .iter()
+                .find(|f| f.kind == DefectKind::BacklitPeople)
+                .expect("backlit");
+            assert!(p.alpha[120 * w + 110] > 0.7);
+            assert!(p.alpha[20 * w + 20] < 0.02, "the sky is untouched");
+            assert!(
+                d.found.iter().all(|f| f.kind != DefectKind::DarkAreas),
+                "people are not a dark area"
+            );
+        }
+        // the same people in front of a pale wall that is not a light: their own colouring
+        for person in [[70, 52, 42], [40, 30, 26]] {
+            let (img, mut g) = person_scene(w, h, person, [205, 208, 212]);
+            for x in g.iter_mut() {
+                if *x == Group::Sky {
+                    *x = Group::Building;
+                }
+            }
+            let d = detect_with_scene(&img, w, h, None, &n, false, Some(&g));
+            assert!(
+                d.found
+                    .iter()
+                    .all(|f| !matches!(f.kind, DefectKind::BacklitPeople | DefectKind::DarkAreas)),
+                "{:?}",
+                d.found.iter().map(|f| f.kind).collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn with_the_scene_map_dark_sky_and_dark_water_are_never_lifted() {
+        let (w, h) = (224, 168);
+        // a bright band of land between a dark, textured sky (top) and dark water (bottom)
+        let img = frame(w, h, |x, y| {
+            let t = texture(x, y) * 3;
+            let m = mix(x, y);
+            if y < 60 || y > 110 {
+                let v = (35 + t) as f32;
+                [(v * m[0]) as u8, (v * m[1]) as u8, (v * m[2]) as u8]
+            } else {
+                [200, 205, 190]
+            }
+        });
+        let g: Vec<Group> = (0..w * h)
+            .map(|i| match i / w {
+                y if y < 60 => Group::Sky,
+                y if y > 110 => Group::Water,
+                _ => Group::Vegetation,
+            })
+            .collect();
+        let d = detect_with_scene(&img, w, h, None, &NoiseEstimate::default(), false, Some(&g));
+        assert!(d.found.iter().all(|f| f.kind != DefectKind::DarkAreas));
+        // without the map the same frame would be read from pixels alone
+        let _ = detect(&img, w, h, None, &NoiseEstimate::default(), false);
     }
 
     #[test]

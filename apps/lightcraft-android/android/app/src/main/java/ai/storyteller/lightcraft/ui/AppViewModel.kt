@@ -3173,6 +3173,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * duplicate undo step. */
     private var smartAutoBusy = false
 
+    /**
+     * The on-device scene model's labels for the photo as it is now (sky, people, trees,
+     * buildings, water…), for Auto Repair; null when the model is unavailable or fails, and
+     * Auto Repair then reads the pixels alone.
+     */
+    private suspend fun sceneLabelsFor(e: Engine, photoId: ULong): JSONObject? = runCatching {
+        val square = withContext(e.looks) {
+            // the uncropped, oriented photo stretched to 512x512, as Select Sky sees it
+            e.session.renderCropView(photoId, 512u, 512u, false).toImageBitmap().asAndroidBitmap()
+        }
+        withContext(Dispatchers.Default) { SemanticMasker.sceneLabels(getApplication(), square) }
+    }.getOrNull()
+
     fun applySmartAuto() {
         val ed = editor ?: return
         val e = engine ?: return
@@ -3180,9 +3193,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         smartAutoBusy = true
         viewModelScope.launch {
             try {
+                val scene = sceneLabelsFor(e, ed.photoId)
+                val params = JSONObject().apply { if (scene != null) put("scene", scene) }.toString()
                 runCatching {
                     e.command {
-                        val result = JSONObject(execute("develop.auto", "{}"))
+                        val result = JSONObject(execute("develop.auto", params))
                         snapshot(ed.photoId) to result
                     }
                 }.onSuccess { (snapshot, result) ->
@@ -3226,6 +3241,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 "noisy_shadows" -> "noisy shadows"
                 "cool_cast" -> "blue shade"
                 "haze" -> "haze"
+                "backlit_people" -> "backlit people"
                 else -> null
             }
         }
@@ -3243,6 +3259,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 "noisy_shadows" -> "noise"
                 "cool_cast" -> "blue shade"
                 "haze" -> "haze"
+                "backlit_people" -> "backlit people"
                 else -> null
             }
         }
@@ -3271,9 +3288,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ed = editor ?: return
         val e = engine ?: return
         viewModelScope.launch {
+            val scene = sceneLabelsFor(e, ed.photoId)
+            val params = JSONObject().apply { if (scene != null) put("scene", scene) }.toString()
             runCatching {
                 e.command {
-                    val result = JSONObject(execute("develop.autoRepair", "{}"))
+                    val result = JSONObject(execute("develop.autoRepair", params))
                     snapshot(ed.photoId) to result
                 }
             }.onSuccess { (snapshot, result) ->

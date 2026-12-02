@@ -10,7 +10,7 @@
 use std::{env, error::Error, fs, path::Path};
 
 use lightcraft_develop::{DevelopSettings, WbMode, WhiteBalance};
-use lightcraft_pipeline::defect_repair::{DefectKind, auto_repair};
+use lightcraft_pipeline::defect_repair::{DefectKind, SceneMap, auto_repair_with_scene};
 use lightcraft_pipeline::{MaskView, Overlay, RenderRequest, SourceInfo};
 use lightcraft_raster::{Rgb32f, Rgba8};
 use serde_json::json;
@@ -176,7 +176,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .filter_map(|e| e.ok().map(|e| e.path()))
         .collect();
     names.sort();
-    let mut cases: Vec<(String, Rgb32f)> = Vec::new();
+    let mut cases: Vec<(String, Rgb32f, Option<SceneMap>)> = Vec::new();
     for p in names {
         let ext = p
             .extension()
@@ -191,12 +191,22 @@ fn main() -> Result<(), Box<dyn Error>> {
             .and_then(|s| s.to_str())
             .unwrap_or("photo")
             .to_string();
+        // the scene model's labels for this photo, if made (tools/scene_labels.py): <stem>.scene
+        let scene = fs::read(p.with_extension("scene")).ok().and_then(|b| {
+            let side = (b.len() as f64).sqrt() as usize;
+            SceneMap::new(side, b)
+        });
         match load(&p) {
             Ok(img) => {
                 if make_defects {
-                    cases.extend(damaged(&name, &img));
+                    // damage changes the light, not what is in the photo
+                    cases.extend(
+                        damaged(&name, &img)
+                            .into_iter()
+                            .map(|(n, i)| (n, i, scene.clone())),
+                    );
                 }
-                cases.push((name, img));
+                cases.push((name, img, scene));
             }
             Err(e) => eprintln!("skip {}: {e}", p.display()),
         }
@@ -205,10 +215,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let req = RenderRequest::fit(EDGE, EDGE);
     let mut rows = Vec::new();
     let mut summary = String::new();
-    for (name, src) in &cases {
+    for (name, src, scene) in &cases {
         let t0 = std::time::Instant::now();
         let auto = smart_auto(src, &info);
-        let repair = auto_repair(src, &info, &auto);
+        let repair = auto_repair_with_scene(src, &info, &auto, scene.as_ref());
         let ms = t0.elapsed().as_millis();
         let mut fixed = auto.clone();
         fixed.masks.extend(repair.masks.iter().cloned());
@@ -233,6 +243,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Some(DefectKind::DarkAreas) => [60.0, 140.0, 255.0],
                 Some(DefectKind::CoolCast) => [240.0, 200.0, 40.0],
                 Some(DefectKind::Haze) => [200.0, 90.0, 255.0],
+                Some(DefectKind::BacklitPeople) => [255.0, 150.0, 30.0],
                 _ => [60.0, 230.0, 90.0],
             };
             let mut areq = req;
@@ -252,8 +263,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         side_by_side(&[r0, r1, r2, map]).save(out.join(format!("{name}.jpg")))?;
         let line = format!(
-            "{name}: {} in {ms} ms; noise {:.2}; kept {:?}; {}",
+            "{name}: {} in {ms} ms; scene {}; noise {:.2}; kept {:?}; {}",
             if repair.masks.is_empty() { "no repairs".to_string() } else { format!("{} repair(s)", repair.masks.len()) },
+            if repair.report.scene { "yes" } else { "no" },
             repair.report.noise.score,
             repair.report.kept,
             repair

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use lightcraft_develop::{DevelopSettings, WbMode, WhiteBalance};
 use lightcraft_pipeline::SourceInfo;
-use lightcraft_pipeline::defect_repair::{DefectKind, auto_repair};
+use lightcraft_pipeline::defect_repair::{DefectKind, SceneMap, auto_repair_with_scene};
 use lightcraft_raster::Rgb32f;
 
 fn decode_srgb(x: u8) -> f32 {
@@ -66,45 +66,55 @@ fn smart_auto(src: &Rgb32f, info: &SourceInfo) -> DevelopSettings {
     s
 }
 
-fn kinds(name: &str) -> Vec<DefectKind> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/photos")
-        .join(name);
-    let src = load(&path).expect("test photo");
+/// The repairs on one photo, with the scene model's labels (tests/photos/*.scene, made by
+/// tools/scene_labels.py exactly as the app makes them) and without (the fallback when the model
+/// is unavailable). Every test holds for both.
+fn kinds_both(name: &str) -> [Vec<DefectKind>; 2] {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/photos");
+    let src = load(&dir.join(name)).expect("test photo");
+    let bytes = std::fs::read(dir.join(name).with_extension("scene")).expect("scene labels");
+    let scene = SceneMap::new(128, bytes).expect("128x128 labels");
     let info = SourceInfo::default();
     let s = smart_auto(&src, &info);
-    auto_repair(&src, &info, &s)
-        .report
-        .defects
-        .iter()
-        .map(|d| d.kind)
-        .collect()
+    let run = |m: Option<&SceneMap>| {
+        auto_repair_with_scene(&src, &info, &s, m)
+            .report
+            .defects
+            .iter()
+            .map(|d| d.kind)
+            .collect()
+    };
+    [run(Some(&scene)), run(None)]
 }
 
 #[test]
 fn storm_clouds_and_dark_roofs_keep_their_drama() {
     for p in ["s23_storm_clouds_roof.jpg", "s23_storm_cumulus_roof.jpg"] {
-        let k = kinds(p);
-        assert!(!k.contains(&DefectKind::DarkAreas), "{p}: {k:?}");
+        for k in kinds_both(p) {
+            assert!(!k.contains(&DefectKind::DarkAreas), "{p}: {k:?}");
+        }
     }
 }
 
 #[test]
 fn a_night_sky_is_neither_lifted_nor_warmed() {
-    let k = kinds("s23_night_driveway.jpg");
-    assert!(!k.contains(&DefectKind::CoolCast), "{k:?}");
+    for k in kinds_both("s23_night_driveway.jpg") {
+        assert!(!k.contains(&DefectKind::CoolCast), "{k:?}");
+    }
 }
 
 #[test]
 fn a_bird_in_a_dark_tree_is_not_warmed_as_shade() {
-    let k = kinds("s23_lorikeet_shade.jpg");
-    assert!(!k.contains(&DefectKind::CoolCast), "{k:?}");
+    for k in kinds_both("s23_lorikeet_shade.jpg") {
+        assert!(!k.contains(&DefectKind::CoolCast), "{k:?}");
+    }
 }
 
 #[test]
 fn a_shaded_foreground_under_a_bright_overcast_sky_is_lifted() {
-    let k = kinds("s23_overcast_driveway_backlit.jpg");
-    assert!(k.contains(&DefectKind::DarkAreas), "{k:?}");
+    for k in kinds_both("s23_overcast_driveway_backlit.jpg") {
+        assert!(k.contains(&DefectKind::DarkAreas), "{k:?}");
+    }
 }
 
 #[test]
@@ -115,7 +125,8 @@ fn clean_photos_get_no_repairs() {
         "s23_dusk_park_pond.jpg",
         "s23_pink_gerbera.jpg",
     ] {
-        let k = kinds(p);
-        assert!(k.is_empty(), "{p}: {k:?}");
+        for k in kinds_both(p) {
+            assert!(k.is_empty(), "{p}: {k:?}");
+        }
     }
 }

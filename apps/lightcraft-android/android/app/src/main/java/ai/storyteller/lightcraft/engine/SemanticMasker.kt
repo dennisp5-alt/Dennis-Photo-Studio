@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -45,6 +46,54 @@ internal object SemanticMasker {
         require(bytes.size > 1_000_000) { "Offline segmentation model is missing or incomplete" }
         val opts = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
         return environment.createSession(bytes, opts).also { cachedSession = it }
+    }
+
+    /**
+     * Scene labels for Smart Auto's Auto Repair (v0.6.33-beta.6): what every part of the photo
+     * is — sky, person, tree, building, road, water… — as the model's best ADE20K class for each
+     * cell of its 128x128 output, over the uncropped, oriented photo stretched to a square (the
+     * frame Select Sky and stored masks use). Returns {"side": 128, "labels": [...]}, row by row.
+     * Run only from an IO/Default dispatcher; never on the Compose UI thread.
+     */
+    @Synchronized
+    fun sceneLabels(context: Context, original: Bitmap): JSONObject {
+        require(original.width > 0 && original.height > 0) { "Empty photograph" }
+        val resized = Bitmap.createScaledBitmap(original, INPUT, INPUT, true)
+        val pixels = IntArray(INPUT * INPUT)
+        resized.getPixels(pixels, 0, INPUT, 0, 0, INPUT, INPUT)
+        if (resized !== original) resized.recycle()
+        val input = ByteBuffer.allocateDirect(3 * INPUT * INPUT * 4)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer()
+        for (channel in 0..2) {
+            val shift = when (channel) { 0 -> 16; 1 -> 8; else -> 0 }
+            for (pixel in pixels) {
+                val c = (pixel ushr shift) and 255
+                input.put((c / 255.0f - mean[channel]) / std[channel])
+            }
+        }
+        input.rewind()
+        val scores: Array<Array<FloatArray>> =
+            OnnxTensor.createTensor(environment, input, longArrayOf(1, 3, INPUT.toLong(), INPUT.toLong())).use { tensor ->
+                session(context).run(mapOf("pixel_values" to tensor)).use { result ->
+                    @Suppress("UNCHECKED_CAST")
+                    val output = result[0].value as Array<Array<Array<FloatArray>>>
+                    output[0]
+                }
+            }
+        require(scores.size >= 150 && scores[0].isNotEmpty()) { "Unexpected semantic model output" }
+        val side = scores[0].size
+        require(side == scores[0][0].size && side in 16..1024) { "Unsupported label resolution" }
+        val labels = JSONArray()
+        for (y in 0 until side) for (x in 0 until side) {
+            var best = 0
+            var bestScore = scores[0][y][x]
+            for (c in 1 until 150) {
+                val v = scores[c][y][x]
+                if (v > bestScore) { bestScore = v; best = c }
+            }
+            labels.put(best)
+        }
+        return JSONObject().put("side", side).put("labels", labels)
     }
 
     /** Run only from an IO/Default dispatcher; never on the Compose UI thread. */

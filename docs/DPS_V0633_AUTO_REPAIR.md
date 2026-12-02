@@ -122,3 +122,32 @@ photos matter more).
 His 10 photos without people are in `crates/pipeline/tests/photos` (resized to 1280 px) with
 regression tests in `crates/pipeline/tests/s23_photos.rs`, and CI renders them to
 `eval/out/s23`. Photos with people (family, including children) are deliberately not committed.
+
+## beta.6 (2 Dec 2026): the scene model tells Auto Repair what things are
+Dennis asked whether pixel rules were the best way; the answer was to use the on-device scene
+model LumaWorks already ships (SegFormer-B0, ADE20K, `segformer_b0_ade.onnx`, until now only for
+Select Sky/Subject). One-tap Smart Auto and Auto Repair now run it first
+(`SemanticMasker.sceneLabels`: the uncropped, oriented photo stretched to 512×512, best class
+per cell of the 128×128 output) and send `{"scene": {"side": 128, "labels": [...]}}` with
+`develop.auto` / `develop.autoRepair`. Rust maps classes to groups (`Group::of_ade`: sky, person,
+vegetation, building, ground, water, terrain) and samples them per analysis pixel through
+`Frame::out_to_norm`. Without labels (model missing, error) everything falls back to beta.5.
+With labels:
+- Dark areas never include sky or water, and stay clear of people (person pixels + 2 % margin);
+  the skin-colour guesses are not used.
+- **Backlit people** (new, `backlit_people`): a person component ≥ 1 % of the frame at least
+  1.5 stops darker than the ring around them, where ≥ 25 % of that ring is near-white (≥ 235: a
+  sky or window at the edge of clipping). The decision rests on the light behind them, never on
+  skin colour, and the repair lifts the whole person evenly (≤ 0.7 EV, Shadows ≤ 25, rim light
+  protected) — same for every skin tone. A person against a pale wall or at night is kept.
+- Blue shade ignores tiles that are mostly sky or water; haze uses the map's sky and only looks at
+  hills, trees and buildings.
+Results: Dennis's 15 photos unchanged from beta.5 (the night portrait now reads "people darker
+than a background that is not a light source: kept"). Sample set: backlit damaged copies found
+2 → 12 of 17; on the clean photos new repairs are shade under the plane (kodim20), the shaded
+street (kodim08, blue shade), the dirt under the bikes (kodim05) — dark river water was being
+lifted until water was excluded. Labels for the S23 test photos are committed beside them
+(`*.scene`, made by `tools/scene_labels.py` exactly as the app makes them); `s23_photos` tests
+check every photo both with and without labels. To get the model locally: download the beta APK
+from the release (REST API) and unzip `assets/segformer_b0_ade.onnx` (huggingface is blocked in
+the sandbox).

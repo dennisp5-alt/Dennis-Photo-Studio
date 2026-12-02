@@ -443,7 +443,7 @@ pub fn specs() -> Vec<CommandSpec> {
             })?;
             Ok(json!({"appliedSettings":proposed,"matchesPreview":true}))
         }),
-        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?, effects?, detail?: bool (each default true): also run Auto Repair (local masks for blown highlights, dark areas, noisy shadows, blue shade and haze), Auto Effects (texture, clarity) and Auto Detail (noise reduction, sharpening), all in one undo step}", has_active, |s, p| {
+        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?, effects?, detail?: bool (each default true); scene?: {side: 128, labels: [side*side ADE20K class ids]} — the app's scene model labels over the uncropped oriented photo, so Auto Repair knows sky, people, trees, buildings, water; also run Auto Repair (local masks for blown highlights, dark areas, noisy shadows, blue shade and haze), Auto Effects (texture, clarity) and Auto Detail (noise reduction, sharpening), all in one undo step}", has_active, |s, p| {
             let id=active(s,"develop.auto")?;
             let src=s.source_now(id,SourceLevel::Preview)
                 .map_err(|e|bad("develop.auto",e))?;
@@ -513,12 +513,13 @@ pub fn specs() -> Vec<CommandSpec> {
             }
             // Auto Repair (v0.6.33) looks at the photo exactly as Smart Auto leaves it, and
             // lands in the same undo step.
+            let scene_map=scene_param(p);
             let repair=p.get("repair").and_then(Value::as_bool).unwrap_or(true).then(||{
                 let mut look=planned.clone();
                 if look.effects.dehaze.abs()<0.001 && scene.dehaze>0.0 {
                     look.effects.dehaze=scene.dehaze;
                 }
-                lightcraft_pipeline::defect_repair::auto_repair(&src,&info,&look)
+                lightcraft_pipeline::defect_repair::auto_repair_with_scene(&src,&info,&look,scene_map.as_ref())
             });
             let repair_masks=repair.as_ref().map(|r|r.masks.clone());
             let (fx,dt)=(effects.clone(),detail.clone());
@@ -573,13 +574,14 @@ pub fn specs() -> Vec<CommandSpec> {
                 "manualWbPreserved":manual_wb,
                 "preservedWbMode":manual_wb.then(||d.wb.mode.label())}))
         }),
-        cmd!("develop.autoRepair", "Auto Repair", ["Photo"], None, "{} — finds blown highlights, dark areas in shadow, noisy lifted shadows, blue shade and distant haze in the photo as it is edited now and repairs each with its own local mask (\"Auto Repair · …\"); earlier Auto Repair masks are replaced → {defects, noise, kept, guard_amount, replaced}", has_active, |s, _p| {
+        cmd!("develop.autoRepair", "Auto Repair", ["Photo"], None, "{} — finds blown highlights, dark areas in shadow, noisy lifted shadows, blue shade and distant haze in the photo as it is edited now and repairs each with its own local mask (\"Auto Repair · …\"); earlier Auto Repair masks are replaced → {defects, noise, kept, guard_amount, replaced, scene}; {scene?: {side, labels}} as develop.auto", has_active, |s, p| {
             let id=active(s,"develop.autoRepair")?;
             let src=s.source_now(id,SourceLevel::Preview)
                 .map_err(|e|bad("develop.autoRepair",e))?;
             let info=s.source_info(id);
             let d=s.develop_of(id).unwrap_or_default();
-            let repair=lightcraft_pipeline::defect_repair::auto_repair(&src,&info,&d);
+            let scene=scene_param(p);
+            let repair=lightcraft_pipeline::defect_repair::auto_repair_with_scene(&src,&info,&d,scene.as_ref());
             let masks=repair.masks.clone();
             edit(s,"develop.autoRepair","Auto Repair",|d|{
                 d.masks.retain(|m|!lightcraft_pipeline::defect_repair::is_auto_repair(m));
@@ -1329,4 +1331,15 @@ pub fn specs() -> Vec<CommandSpec> {
             ok()
         }),
     ]
+}
+
+/// The scene model's labels sent with Smart Auto / Auto Repair: `{"side": 128, "labels": [...]}`
+/// (ADE20K class ids, row by row). Anything malformed is ignored and Auto Repair falls back to
+/// reading the pixels alone.
+fn scene_param(p: &Value) -> Option<lightcraft_pipeline::defect_repair::SceneMap> {
+    let o = p.get("scene")?;
+    let side = o.get("side")?.as_u64()? as usize;
+    let labels: Option<Vec<u8>> = o.get("labels")?.as_array()?.iter()
+        .map(|v| v.as_u64().filter(|&c| c < 150).map(|c| c as u8)).collect();
+    lightcraft_pipeline::defect_repair::SceneMap::new(side, labels?)
 }
