@@ -443,136 +443,32 @@ pub fn specs() -> Vec<CommandSpec> {
             })?;
             Ok(json!({"appliedSettings":proposed,"matchesPreview":true}))
         }),
-        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?, effects?, detail?: bool (each default true); scene?: {side: 128, labels: [side*side ADE20K class ids]} — the app's scene model labels over the uncropped oriented photo, so Auto Repair knows sky, people, trees, buildings, water; also run Auto Repair (local masks for blown highlights, dark areas, noisy shadows, blue shade and haze), Auto Effects (texture, clarity) and Auto Detail (noise reduction, sharpening), all in one undo step}", has_active, |s, p| {
+        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?, effects?, detail?, adaptive?: bool (each default true); scene?: {side: 128, labels: [side*side ADE20K class ids]} — the app's scene model labels over the uncropped oriented photo; subject?: {side, data, source: person|object|scene} — the app's Select Subject result; sky?: {side, data} — its Select Sky result. One tap: global tone and white balance, a measured finish (full tonal range, livelier colour), Auto Effects, Auto Detail, Auto Repair (blown highlights, dark areas, noisy shadows, blue shade, haze, backlit people) and the adaptive masks Smart Auto · Subject / Background / Sky, all in one undo step}", has_active, |s, p| {
             let id=active(s,"develop.auto")?;
             let src=s.source_now(id,SourceLevel::Preview)
                 .map_err(|e|bad("develop.auto",e))?;
             let info=s.source_info(id);
             let d=s.develop_of(id).unwrap_or_default();
-            // Normal one-tap Auto must apply the same protected decision as
-            // the read-only preview. Do not route experimental unrestricted
-            // tone or WB candidates to production commands.
-            // A Custom/eyedropper white balance or a chosen preset is kept.
-            let manual_wb=!matches!(d.wb.mode,WbMode::AsShot|WbMode::Auto);
-            let wb=(!manual_wb).then(||lightcraft_pipeline::auto::auto_wb_report_balanced(&src,&info));
-            let planned_wb=wb.as_ref().map(|report|{
-                let mut w=d.wb;
-                w.mode=WbMode::Auto;
-                w.temp=report.temp;
-                w.tint=report.tint;
-                w
-            });
-            let tone_audit=lightcraft_pipeline::auto::smart_auto_tone_report_balanced_with_wb(
-                &src,&info,&d,planned_wb);
-            let a=tone_audit.final_tone;
-            let mut planned=(*d).clone();
-            planned.light.exposure=a.exposure;
-            planned.light.contrast=a.contrast;
-            planned.light.highlights=a.highlights;
-            planned.light.shadows=a.shadows;
-            planned.light.whites=a.whites;
-            planned.light.blacks=a.blacks;
-            planned.color.vibrance=a.vibrance;
-            planned.color.saturation=a.saturation;
-            planned.curve.shadows=a.curve_shadows;
-            planned.curve.darks=a.curve_darks;
-            planned.curve.lights=a.curve_lights;
-            planned.curve.highlights=a.curve_highlights;
-            if let Some(report)=wb.as_ref() {
-                planned.wb.mode=WbMode::Auto;
-                planned.wb.temp=report.temp;
-                planned.wb.tint=report.tint;
-            }
-            let scene=lightcraft_pipeline::scene_auto::evaluate(&src,&info,&planned);
-            // Auto Effects and Auto Detail (v0.6.33-beta.2): the same analyses as their own
-            // buttons, so one tap sets the whole photo again.
-            let effects=p.get("effects").and_then(Value::as_bool).unwrap_or(true)
-                .then(||lightcraft_pipeline::auto::auto_effects(&src,&info));
-            let detail=if p.get("detail").and_then(Value::as_bool).unwrap_or(true) {
-                // as Auto Detail: native pixels when safe (fine noise vanishes in a preview)
+            let flag=|k:&str| p.get(k).and_then(Value::as_bool).unwrap_or(true);
+            let options=lightcraft_pipeline::smart_auto::Options{
+                repair:flag("repair"),effects:flag("effects"),detail:flag("detail"),adaptive:flag("adaptive")};
+            // Auto Detail on native pixels when safe (fine noise vanishes in a preview).
+            let full=if options.detail {
                 let is_standard=s.catalog.photo(id)
                     .is_some_and(|photo| u64::from(photo.width)*u64::from(photo.height)<=24_000_000);
                 let level=if is_standard {SourceLevel::Full} else {SourceLevel::Preview};
-                let full=s.source_now(id,level).map_err(|e|bad("develop.auto",e))?;
-                Some(lightcraft_pipeline::auto::auto_detail(&full,&info))
+                Some(s.source_now(id,level).map_err(|e|bad("develop.auto",e))?)
             } else { None };
-            if let Some(a)=effects.as_ref() {
-                planned.effects.texture=a.texture;
-                planned.effects.clarity=a.clarity;
-            }
-            if let Some(a)=detail.as_ref() {
-                planned.detail.nr_luminance=a.nr_luminance;
-                planned.detail.nr_color=a.nr_color;
-                planned.detail.nr_detail=a.nr_detail;
-                planned.detail.nr_color_detail=a.nr_color_detail;
-                planned.detail.nr_color_smoothness=a.nr_color_smoothness;
-                planned.detail.sharpen_amount=a.sharpen_amount;
-                planned.detail.sharpen_radius=a.sharpen_radius;
-                planned.detail.sharpen_detail=a.sharpen_detail;
-                planned.detail.sharpen_masking=a.sharpen_masking;
-            }
-            // Auto Repair (v0.6.33) looks at the photo exactly as Smart Auto leaves it, and
-            // lands in the same undo step.
             let scene_map=scene_param(p);
-            let repair=p.get("repair").and_then(Value::as_bool).unwrap_or(true).then(||{
-                let mut look=planned.clone();
-                if look.effects.dehaze.abs()<0.001 && scene.dehaze>0.0 {
-                    look.effects.dehaze=scene.dehaze;
-                }
-                lightcraft_pipeline::defect_repair::auto_repair_with_scene(&src,&info,&look,scene_map.as_ref())
-            });
-            let repair_masks=repair.as_ref().map(|r|r.masks.clone());
-            let (fx,dt)=(effects.clone(),detail.clone());
-            edit(s,"develop.auto","Smart Auto",|d|{
-                if let Some(a)=fx {
-                    d.effects.texture=a.texture;
-                    d.effects.clarity=a.clarity;
-                }
-                if let Some(a)=dt {
-                    d.detail.nr_luminance=a.nr_luminance;
-                    d.detail.nr_color=a.nr_color;
-                    d.detail.nr_detail=a.nr_detail;
-                    d.detail.nr_color_detail=a.nr_color_detail;
-                    d.detail.nr_color_smoothness=a.nr_color_smoothness;
-                    d.detail.sharpen_amount=a.sharpen_amount;
-                    d.detail.sharpen_radius=a.sharpen_radius;
-                    d.detail.sharpen_detail=a.sharpen_detail;
-                    d.detail.sharpen_masking=a.sharpen_masking;
-                }
-                if let Some(masks)=repair_masks {
-                    d.masks.retain(|m|!lightcraft_pipeline::defect_repair::is_auto_repair(m));
-                    d.masks.extend(masks);
-                }
-                d.light.exposure=a.exposure;
-                d.light.contrast=a.contrast;
-                d.light.highlights=a.highlights;
-                d.light.shadows=a.shadows;
-                d.light.whites=a.whites;
-                d.light.blacks=a.blacks;
-                d.color.vibrance=a.vibrance;
-                d.color.saturation=a.saturation;
-                // Parametric curves make recoverable shadow/midtone detail
-                // visible while leaving flame cores and white clouds bright.
-                d.curve.shadows=a.curve_shadows;
-                d.curve.darks=a.curve_darks;
-                d.curve.lights=a.curve_lights;
-                d.curve.highlights=a.curve_highlights;
-                if d.effects.dehaze.abs()<0.001 && scene.dehaze>0.0 {
-                    d.effects.dehaze=scene.dehaze;
-                }
-                // Existing user RGB point-curve edits are deliberately
-                // retained; Auto only replaces its four parametric regions.
-                if let Some(report)=wb {
-                    d.wb.mode=WbMode::Auto;
-                    d.wb.temp=report.temp;
-                    d.wb.tint=report.tint;
-                }
-                Ok(())
-            })?;
-            Ok(json!({"tone":a,"toneAudit":tone_audit,"scene":scene,"whiteBalance":wb,
-                "repair":repair.map(|r|r.report),"effects":effects,"detail":detail,
-                "manualWbPreserved":manual_wb,
-                "preservedWbMode":manual_wb.then(||d.wb.mode.label())}))
+            let plan=lightcraft_pipeline::smart_auto::plan(&lightcraft_pipeline::smart_auto::Inputs{
+                src:&src, detail_src:full.as_deref(), info:&info, current:&d,
+                scene:scene_map.as_ref(), subject:subject_param(p), sky:sky_param(p), options});
+            edit(s,"develop.auto","Smart Auto",|d|{ plan.apply(d); Ok(()) })?;
+            Ok(json!({"tone":plan.tone,"toneAudit":plan.tone_audit,"scene":plan.scene,"whiteBalance":plan.wb,
+                "repair":plan.repair,"effects":plan.effects,"detail":plan.detail,
+                "adaptive":plan.adaptive,"finish":plan.finish,
+                "manualWbPreserved":plan.manual_wb,
+                "preservedWbMode":plan.manual_wb.then(||d.wb.mode.label())}))
         }),
         cmd!("develop.autoRepair", "Auto Repair", ["Photo"], None, "{} — finds blown highlights, dark areas in shadow, noisy lifted shadows, blue shade and distant haze in the photo as it is edited now and repairs each with its own local mask (\"Auto Repair · …\"); earlier Auto Repair masks are replaced → {defects, noise, kept, guard_amount, replaced, scene}; {scene?: {side, labels}} as develop.auto", has_active, |s, p| {
             let id=active(s,"develop.autoRepair")?;
@@ -1331,6 +1227,28 @@ pub fn specs() -> Vec<CommandSpec> {
             ok()
         }),
     ]
+}
+
+/// The app's Select Subject result sent with Smart Auto: `{"side", "data", "source"}`.
+fn subject_param(p: &Value) -> Option<lightcraft_pipeline::smart_auto::Selection> {
+    use lightcraft_pipeline::smart_auto::{Selection, SubjectSource};
+    let o = p.get("subject")?;
+    let source = match o.get("source").and_then(Value::as_str)? {
+        "person" => SubjectSource::Person,
+        "object" => SubjectSource::Object,
+        _ => SubjectSource::Scene,
+    };
+    let seg: lightcraft_develop::SegMask = serde_json::from_value(json!({"side": o.get("side")?, "data": o.get("data")?})).ok()?;
+    seg.logits().filter(|l| !l.is_empty())?;
+    Some(Selection { seg, source })
+}
+
+/// The app's Select Sky result sent with Smart Auto: `{"side", "data"}`.
+fn sky_param(p: &Value) -> Option<lightcraft_develop::SegMask> {
+    let o = p.get("sky")?;
+    let seg: lightcraft_develop::SegMask = serde_json::from_value(json!({"side": o.get("side")?, "data": o.get("data")?})).ok()?;
+    seg.logits().filter(|l| !l.is_empty())?;
+    Some(seg)
 }
 
 /// The scene model's labels sent with Smart Auto / Auto Repair: `{"side": 128, "labels": [...]}`

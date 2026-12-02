@@ -748,7 +748,7 @@ fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
                 * (1.0 - people_near[i]);
             // a Select Subject mask: the subject gets the full repair, the rest a lighter one
             match subject {
-                Some(s) => a * (0.55 + 0.45 * s[i]),
+                Some(s) => a * (0.2 + 0.8 * s[i]),
                 None => a,
             }
         })

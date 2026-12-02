@@ -32,16 +32,24 @@ jobs:
           assert 'pub fn smart_auto_tone_report_balanced_with_wb(' in a
           assert 'pub fn smart_auto_tone_report_balanced_v0630(' in a
           assert 'fn production_quality_guard(' in a
-          # Both production commands analyse and guard under the WB they apply.
-          assert e.count('smart_auto_tone_report_balanced_with_wb(')==2
-          assert e.count('let manual_wb=!matches!(')==2
+          # Both production commands analyse and guard under the WB they apply (the one-tap
+          # plan lives in pipeline/src/smart_auto.rs since v0.6.33-beta.8).
+          sa=Path('crates/pipeline/src/smart_auto.rs').read_text()
+          assert e.count('smart_auto_tone_report_balanced_with_wb(')==1
+          assert 'crate::auto::smart_auto_tone_report_balanced_with_wb(' in sa
+          assert e.count('let manual_wb=!matches!(')==1 and 'let manual_wb = !matches!(' in sa
           assert e.count('"preservedWbMode"')==2
+          assert 'smart_auto::plan(' in e and 'plan.apply(d)' in e
+          assert 'fn subject_param(' in e and 'fn sky_param(' in e
+          assert 'fn finish_look(' in sa and 'fn sky_finish(' in sa and 'fn subject_finish(' in sa
+          assert 'a.exposure = a.exposure.min(0.0);' in sa  # people are never lifted by their mask
+          assert 'smartAutoSelections(e, ed)' in vm and 'fun smartAutoRegions(' in vm
           # The legacy all-or-nothing guard is untouched for its own tests.
           assert 'if new_whites>0.028' in a and 'if new_blacks>0.028' in a
           assert 'private var smartAutoBusy = false' in vm
           assert 'fun smartAutoWbStatus(' in vm and 'fun smartAutoSummary(' in vm
           g=Path('apps/lightcraft-android/android/gradle.properties').read_text()
-          assert 'lightcraft.version=0.6.33-beta.7' in g and 'lightcraft.versionCode=63307' in g
+          assert 'lightcraft.version=0.6.33-beta.8' in g and 'lightcraft.versionCode=63308' in g
           assert 'com.dennis.lumaworks.autofix.v0632' in Path(
               'apps/lightcraft-android/android/app/build.gradle.kts').read_text()
           m=Path('crates/engine/src/cmd/masks.rs').read_text()
@@ -58,11 +66,12 @@ jobs:
           assert 'pub fn auto_repair_with_scene(' in r and 'fn detect_backlit_people(' in r
           sm=Path('apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/engine/SemanticMasker.kt').read_text()
           assert 'fun sceneLabels(' in sm and 'sceneLabelsFor(e, ed.photoId)' in vm
-          assert 'is_auto_repair(m)' in e and 'auto::auto_effects(&src,&info)' in e and 'auto::auto_detail(&full,&info)' in e
+          assert 'is_auto_repair(m)' in sa and 'crate::auto::auto_effects(src, info)' in sa and 'crate::auto::auto_detail(' in sa
+          assert '.put("source", source)' in sm
           assert 'fun runAutoRepair()' in vm and 'fun autoRepairSummary(' in vm
           assert 'vm.runAutoRepair()' in Path(
               'apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/ui/MaskTool.kt').read_text()
-          print('Smart Auto v0.6.32 + Auto Repair v0.6.33 wiring: PASS')
+          print('Smart Auto v0.6.32 + Auto Repair v0.6.33 + adaptive Smart Auto beta.8 wiring: PASS')
           PY
       - name: Rust toolchain
         run: |
@@ -74,7 +83,7 @@ jobs:
           workspaces: ". -> target"
           cache-on-failure: true
       - name: Build the comparison tools
-        run: cargo +1.99.0 build -p lightcraft-pipeline --example auto_repair_compare --locked
+        run: cargo +1.99.0 build -p lightcraft-pipeline --example auto_repair_compare --example smart_auto_compare --locked
       - name: Fetch public test photographs and make exposure/colour variants
         continue-on-error: true
         run: |
@@ -129,6 +138,9 @@ jobs:
           mkdir -p eval/out
           cargo +1.99.0 run -p lightcraft-pipeline --example auto_repair_compare --locked -- eval/in eval/out --defects
           cargo +1.99.0 run -p lightcraft-pipeline --example auto_repair_compare --locked -- crates/pipeline/tests/photos eval/out/s23
+          mkdir -p eval/out/smart_auto
+          # adaptive Smart Auto with the app's model outputs: original | beta.7 | beta.8 | regions
+          cargo +1.99.0 run -p lightcraft-pipeline --example smart_auto_compare --locked -- crates/pipeline/tests/photos eval/out/smart_auto | tee eval/out/smart_auto/summary.txt
       - name: Publish the comparison to the eval branch
         continue-on-error: true
         env:

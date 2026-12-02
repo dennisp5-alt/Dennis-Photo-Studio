@@ -3186,6 +3186,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.Default) { SemanticMasker.sceneLabels(getApplication(), square) }
     }.getOrNull()
 
+    /** Select Subject and Select Sky for Smart Auto's adaptive masks, made exactly as the
+     * Masking panel's buttons make them (uncropped oriented photo: subject at 1024 px with its
+     * true proportions, sky at 512x512). Either is null when the photo has none, or when the
+     * models are unavailable — Smart Auto then simply skips that region. */
+    private suspend fun smartAutoSelections(e: Engine, ed: EditorState): Pair<JSONObject?, JSONObject?> {
+        val w = ed.info.width.toDouble().coerceAtLeast(1.0)
+        val h = ed.info.height.toDouble().coerceAtLeast(1.0)
+        val sw = if (w >= h) 1024u else (1024.0 * w / h).toInt().coerceIn(64, 1024).toUInt()
+        val sh = if (h >= w) 1024u else (1024.0 * h / w).toInt().coerceIn(64, 1024).toUInt()
+        val subject = runCatching {
+            val original = withContext(e.looks) {
+                e.session.renderCropView(ed.photoId, sw, sh, false).toImageBitmap().asAndroidBitmap()
+            }
+            withContext(Dispatchers.Default) { SemanticMasker.segment(getApplication(), original, "subject") }
+        }.getOrNull()
+        val sky = runCatching {
+            val square = withContext(e.looks) {
+                e.session.renderCropView(ed.photoId, 512u, 512u, false).toImageBitmap().asAndroidBitmap()
+            }
+            withContext(Dispatchers.Default) { SemanticMasker.segment(getApplication(), square, "sky") }
+        }.getOrNull()
+        return subject to sky
+    }
+
     fun applySmartAuto() {
         val ed = editor ?: return
         val e = engine ?: return
@@ -3194,7 +3218,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val scene = sceneLabelsFor(e, ed.photoId)
-                val params = JSONObject().apply { if (scene != null) put("scene", scene) }.toString()
+                val (subject, sky) = smartAutoSelections(e, ed)
+                val params = JSONObject().apply {
+                    if (scene != null) put("scene", scene)
+                    if (subject != null) put("subject", subject)
+                    if (sky != null) put("sky", sky)
+                }.toString()
                 runCatching {
                     e.command {
                         val result = JSONObject(execute("develop.auto", params))
@@ -3214,9 +3243,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     refreshMasks()
                     // Repairs first: the message shows two lines, and the slider list is long.
                     val repaired = autoRepairShort(result.optJSONObject("repair"))
-                    val text = "Smart Auto • " + listOfNotNull(repaired, smartAutoSummary(result),
+                    val regions = smartAutoRegions(result.optJSONObject("adaptive"))
+                    val text = "Smart Auto • " + listOfNotNull(regions, repaired, smartAutoSummary(result),
                         smartAutoFinishSummary(result)).joinToString(" • ")
-                    if (repaired == null) {
+                    if (repaired == null && regions == null) {
                         say(text, brief = true)
                     } else {
                         say(text, actionLabel = "Show") {
@@ -3228,6 +3258,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 smartAutoBusy = false
             }
         }
+    }
+
+    /** The regions Smart Auto treated with their own masks ("subject, background, sky"), or
+     * null when it treated none. */
+    private fun smartAutoRegions(adaptive: JSONObject?): String? {
+        val regions = adaptive?.optJSONArray("regions") ?: return null
+        val names = (0 until regions.length()).mapNotNull { i ->
+            regions.optJSONObject(i)?.optString("name")?.substringAfter("Smart Auto · ", "")
+                ?.lowercase()?.takeIf { it.isNotEmpty() }
+        }
+        if (names.isEmpty()) return null
+        return names.joinToString(", ") + " tuned"
     }
 
     /** What Auto Repair fixed, in plain words ("Repaired: blown highlights, dark areas"),

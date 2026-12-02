@@ -137,6 +137,47 @@ fn smart_auto_repairs_land_as_replaceable_masks_and_keep_the_persons_own() {
 }
 
 #[test]
+fn smart_auto_adds_subject_background_and_sky_masks_and_replaces_them() {
+    let mut s=demo();
+    s.execute("mask.add",&json!({"kind":"radial","name":"Mine"})).unwrap();
+    // a centred subject and a sky over the top third, as the app's selections send them
+    let side=64usize;
+    let grid=|f:&dyn Fn(usize,usize)->bool| lightcraft_develop::SegMask::from_logits(side,
+        &(0..side*side).map(|i| if f(i%side,i/side) {6.0} else {-6.0}).collect::<Vec<f32>>());
+    let subject=grid(&|x,y| (20..44).contains(&x) && (28..60).contains(&y));
+    let sky=grid(&|_,y| y<20);
+    let params=json!({"subject":{"side":subject.side,"data":subject.data,"source":"object"},
+        "sky":{"side":sky.side,"data":sky.data}});
+    let ours=|s:&Session| active_dev(s).masks.iter().filter(|m|m.name.starts_with("Smart Auto · ")).count();
+    let mut counts=Vec::new();
+    for _ in 0..2 {
+        let r=s.execute("develop.auto",&params).unwrap();
+        let regions=r["adaptive"]["regions"].as_array().expect("adaptive report").len();
+        assert_eq!(ours(&s),regions,"one mask per treated region, earlier ones replaced");
+        assert!(active_dev(&s).masks.iter().any(|m|m.name=="Mine"),"the person's own mask is kept");
+        let mut ids:Vec<u32>=active_dev(&s).masks.iter().map(|m|m.id).collect();
+        let n=ids.len();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(),n,"mask ids stay unique");
+        assert!(r["finish"].is_object());
+        counts.push(ours(&s));
+    }
+    assert_eq!(counts[0],counts[1]);
+    assert!(counts[0]>=1,"the subject or sky is treated");
+    // scenery as the "subject", or no adaptive part at all, adds no subject mask
+    let scenery=json!({"subject":{"side":subject.side,"data":subject.data,"source":"scene"}});
+    s.execute("develop.auto",&scenery).unwrap();
+    assert!(!active_dev(&s).masks.iter().any(|m|m.name=="Smart Auto · Subject"));
+    let before=ours(&s);
+    let r=s.execute("develop.auto",&json!({"adaptive":false})).unwrap();
+    assert!(r["adaptive"].is_null());
+    assert_eq!(ours(&s),before,"Smart Auto without the adaptive part leaves those masks alone");
+    // malformed selections are ignored
+    s.execute("develop.auto",&json!({"subject":{"side":64,"data":"!!","source":"object"},"sky":{"side":3}})).unwrap();
+}
+
+#[test]
 fn guarded_wb_auto_keeps_its_correction_bounded() {
     let mut s=demo();
     let id=s.active().unwrap();

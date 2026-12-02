@@ -272,8 +272,17 @@ internal object SemanticMasker {
             }
             buffer.copyOf(used)
         } finally { deflater.end() }
+        // Where the subject came from, for Smart Auto: a person, a salient thing (a flower, a
+        // bird, an animal), or only a scene class (a tree, a house: scenery, not a subject).
+        val source = when {
+            kind == "sky" -> "sky"
+            matte != null || label == PERSON -> "person"
+            salient != null || label == 126 -> "object"
+            else -> "scene"
+        }
         return JSONObject()
             .put("side", outSide)
             .put("data", Base64.encodeToString(packed, Base64.NO_WRAP))
+            .put("source", source)
     }
 }

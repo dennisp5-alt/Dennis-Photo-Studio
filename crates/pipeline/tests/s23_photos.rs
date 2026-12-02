@@ -5,6 +5,7 @@ use std::path::Path;
 use lightcraft_develop::{DevelopSettings, WbMode, WhiteBalance};
 use lightcraft_pipeline::SourceInfo;
 use lightcraft_pipeline::defect_repair::{DefectKind, SceneMap, auto_repair_with_scene};
+use lightcraft_pipeline::smart_auto::{Inputs, Options, Plan, Selection, SubjectSource, plan};
 use lightcraft_raster::Rgb32f;
 
 fn decode_srgb(x: u8) -> f32 {
@@ -175,5 +176,86 @@ fn blue_skies_and_sea_are_not_shade_or_haze() {
     // the shaded hedge under the storm may be opened; the grey-violet sky is never warmed
     for k in kinds_both("s23_storm_field_dead_tree.jpg") {
         assert!(!k.contains(&DefectKind::CoolCast), "{k:?}");
+    }
+}
+
+/// A probability grid (u8, side = sqrt(len)) from tools/subject_maps.py as the app's selection.
+fn seg_from(path: &Path) -> Option<lightcraft_develop::SegMask> {
+    let b = std::fs::read(path).ok()?;
+    let side = (b.len() as f64).sqrt().round() as usize;
+    let l: Vec<f32> = b
+        .iter()
+        .map(|&v| {
+            let p = (v as f32 / 255.0).clamp(1e-4, 1.0 - 1e-4);
+            (p / (1.0 - p)).ln()
+        })
+        .collect();
+    Some(lightcraft_develop::SegMask::from_logits(side, &l))
+}
+
+/// Smart Auto on one photo with all of the app's model outputs (scene labels, Select Subject,
+/// Select Sky), as the one-tap command runs it.
+fn smart_auto_plan(name: &str) -> Plan {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/photos");
+    let p = dir.join(name);
+    let src = load(&p).expect("test photo");
+    let scene = SceneMap::new(128, std::fs::read(p.with_extension("scene")).expect("scene labels"));
+    let source = match std::fs::read_to_string(p.with_extension("subjectsrc")).unwrap_or_default().trim() {
+        "person" => SubjectSource::Person,
+        "object" => SubjectSource::Object,
+        _ => SubjectSource::Scene,
+    };
+    let subject = seg_from(&p.with_extension("subject")).map(|seg| Selection { seg, source });
+    let info = SourceInfo::default();
+    let d = DevelopSettings::default();
+    plan(&Inputs {
+        src: &src,
+        detail_src: None,
+        info: &info,
+        current: &d,
+        scene: scene.as_ref(),
+        subject,
+        sky: seg_from(&p.with_extension("sky")),
+        options: Options { detail: false, ..Options::default() },
+    })
+}
+
+fn has_region(p: &Plan, name: &str) -> bool {
+    p.adaptive.as_ref().is_some_and(|a| a.regions.iter().any(|r| r.name.ends_with(name)))
+}
+
+#[test]
+fn smart_auto_never_takes_a_cloud_for_the_subject() {
+    let p = smart_auto_plan("s23_cumulus_blue.jpg");
+    assert!(!has_region(&p, "Subject"), "{:?}", p.adaptive);
+}
+
+#[test]
+fn smart_auto_keeps_the_look_of_night_fire_and_the_moon() {
+    for name in ["s23_campfire.jpg", "s23_moon.jpg", "s23_duck_black_water.jpg", "s23_night_park.jpg"] {
+        let p = smart_auto_plan(name);
+        let f = &p.finish;
+        assert!(f.whites == 0.0 && f.blacks == 0.0 && f.contrast == 0.0 && f.vibrance == 0.0, "{name}: {f:?}");
+        assert!(!has_region(&p, "Sky"), "{name}: a night sky is not treated");
+    }
+}
+
+#[test]
+fn smart_auto_lifts_a_bird_in_shade_and_sets_the_background_back_gently() {
+    let p = smart_auto_plan("s23_lorikeet_shade.jpg");
+    let a = p.adaptive.as_ref().unwrap();
+    let subject = a.regions.iter().find(|r| r.name.ends_with("Subject")).expect("bird treated");
+    assert!(subject.adjust.exposure > 0.0, "{:?}", subject.adjust);
+    if let Some(bg) = a.regions.iter().find(|r| r.name.ends_with("Background")) {
+        assert!((-0.35..=0.0).contains(&bg.adjust.exposure) && bg.adjust.saturation >= 0.0, "{:?}", bg.adjust);
+    }
+}
+
+#[test]
+fn smart_auto_finishes_a_flat_daylight_photo_visibly() {
+    for name in ["s23_ship_sea_haze.jpg", "s23_koala_fur.jpg", "s23_storm_field_dead_tree.jpg"] {
+        let f = smart_auto_plan(name).finish;
+        assert!(f.after.p99 - f.after.p02 > f.before.p99 - f.before.p02 || f.after.chroma > f.before.chroma + 0.015, "{name}: {f:?}");
+        assert!(f.after.white_clip <= f.before.white_clip + 0.01, "{name}: {f:?}");
     }
 }

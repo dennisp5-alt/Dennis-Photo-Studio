@@ -171,3 +171,40 @@ Not changed, on purpose: dark out-of-focus backgrounds behind a flower or bird a
 gently — tested a sharpness rule, but the shaded overcast driveway (a real repair) measures the
 same as bokeh, so no safe line exists from pixels alone. Without the scene model the noise
 estimate still reads dense grass as noise (fallback path only).
+
+## beta.8 — adaptive Smart Auto (subject, background, sky) and a visible finish
+
+Dennis asked for each photo to come out "corrected and enhanced enough one knows it's edited",
+Lightroom-like. Instead of more pixel rules, Smart Auto now works by region, as Lightroom's
+Adaptive presets do, and the whole one-tap plan lives in one place:
+`crates/pipeline/src/smart_auto.rs` (`plan()` → `Plan::apply()`), called by `develop.auto` and by
+the test harness (`examples/smart_auto_compare.rs`), so what is tested is what ships.
+
+Order: global tone + WB (unchanged) → **finish** → Auto Effects / Auto Detail → Auto Repair →
+**Smart Auto · Subject / Background / Sky** masks, each tuned by the existing per-mask Auto
+(`mask_auto`), all one undo step; earlier Smart Auto masks are replaced, the person's kept.
+- **Finish** (`finish_look`): measured on 256 px renders. Whites until p99 ≈ 238, blacks until
+  p02 ≈ 10 (only with real darks), contrast until p05..p95 ≥ 175, vibrance to ≥ +12 % colour
+  (0.21..0.34) — each only as far as needed, never > +0.4–0.8 % new clipping. Skipped for night /
+  low-key (p50 < 60 or p95 < 120); B&W gets no colour. Most of Dennis's own (already edited)
+  photos hit the targets and are barely touched; flat camera JPEGs and the Kodak set get a clearly
+  finished look.
+- **Subject**: the app's Select Subject result (`subject: {side, data, source}`), only for a
+  person or a salient object covering 6–85 % of the frame, not mostly inside the sky (clouds were
+  being picked). Objects: ±0.4..0.8 EV, texture ≥ 12, clarity ≥ 10, colour only if colourful.
+  **People are never brightened through their mask** (exposure ≤ 0, shadows ≤ 0) — a darker
+  skin tone must not read as "underexposed"; lifting people stays with global exposure and the
+  light-based backlit-people repair. Auto Repair's dark-area lift is 20 % outside the subject
+  (was 55 %), so dark bokeh behind a flower or bird is left alone.
+- **Background**: not subject and not sky (probabilities multiplied); at most −0.35 EV, never
+  desaturated.
+- **Sky** (`sky: {side, data}`, Select Sky): blue → Highlights ≤ −15, Saturation ≥ 12, Dehaze ≥ 6;
+  grey/stormy → Highlights ≤ −25, Dehaze ≥ 10, Clarity ≥ 8; sunset kept; night (median < 70) → no
+  mask at all.
+App: `SemanticMasker.segment` now reports `source` (person / object / scene); `applySmartAuto`
+runs Select Subject (1024 px, true aspect) and Select Sky (512²) exactly as the Masking buttons do
+and sends both; the toast names the tuned regions. Locally: `tools/subject_maps.py MODELDIR
+photos…` mirrors the app's choice (MODNet / U2-Netp / SegFormer, models unzipped from the APK)
+and writes `.subject`, `.sky`, `.subjectsrc`; the regression photos carry them at 128 px.
+Evaluated on 80 photos (Dennis's 48 + Kodak 17 + regression set); ~1–1.3 s per photo on two
+desktop cores for the whole plan (before the models).
