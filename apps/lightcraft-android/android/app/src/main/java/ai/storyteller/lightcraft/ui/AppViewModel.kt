@@ -108,6 +108,8 @@ private val BASIC_GROUPS = listOf("treatment", "profile", "whiteBalance", "light
 
 /** The long edge of a choice's preview in the Reset and Apply from previous menus (px). */
 private const val CHOICE_EDGE = 180
+/** The Smart Auto tuning profile Luma Photography uses (a built-in id in pipeline::auto_profile). */
+private const val SMART_AUTO_PROFILE = "g2-balanced"
 
 /** One non-destructive Smart Auto suggestion, rendered at matched resolution.
  * This is the existing engine recommendation; the learned Option C pilot is
@@ -3223,6 +3225,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (scene != null) put("scene", scene)
                     if (subject != null) put("subject", subject)
                     if (sky != null) put("sky", sky)
+                    // Luma Photography's Smart Auto: the Generation 2 profile (LumaWorks keeps beta.9's)
+                    put("profile", SMART_AUTO_PROFILE)
                 }.toString()
                 runCatching {
                     e.command {

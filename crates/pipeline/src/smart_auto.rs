@@ -110,6 +110,10 @@ pub struct Plan {
     pub adaptive: Option<AdaptiveReport>,
     pub finish: FinishReport,
     pub manual_wb: bool,
+    /// The final inspection's corrections (profiles with `guard` on).
+    pub guard: Vec<String>,
+    /// Noise-aware Texture / Clarity scale (1 = untouched).
+    pub noise_scale: f64,
 }
 
 impl Plan {
@@ -273,12 +277,25 @@ pub fn plan(inp: &Inputs) -> Plan {
         FinishReport { before: st, after: st, notes: vec!["finish off in this profile"], ..Default::default() }
     };
     // 2. Auto Effects and Auto Detail.
+    let detail = (inp.options.detail && prof.detail.enabled).then(|| crate::auto::auto_detail(inp.detail_src.unwrap_or(src), info));
+    // Noise-aware local contrast: the noisier the photo (after the planned brightening), the
+    // less Texture / Clarity — they sharpen noise as readily as detail.
+    let noise_scale = {
+        let e = &prof.effects;
+        match &detail {
+            Some(a) if e.noise_min_scale < 1.0 => {
+                let n = a.nr_luminance + 4.0 * s.light.exposure.max(0.0);
+                let t = ((n - e.noise_soft) / (e.noise_hard - e.noise_soft)).clamp(0.0, 1.0);
+                1.0 - t * (1.0 - e.noise_min_scale)
+            }
+            _ => 1.0,
+        }
+    };
     let effects = (inp.options.effects && prof.effects.enabled).then(|| crate::auto::auto_effects(src, info));
     if let Some(e) = &effects {
-        s.effects.texture = (e.texture * prof.effects.texture_scale).round();
-        s.effects.clarity = (e.clarity * prof.effects.clarity_scale).round();
+        s.effects.texture = (e.texture * prof.effects.texture_scale * noise_scale).round();
+        s.effects.clarity = (e.clarity * prof.effects.clarity_scale * noise_scale).round();
     }
-    let detail = (inp.options.detail && prof.detail.enabled).then(|| crate::auto::auto_detail(inp.detail_src.unwrap_or(src), info));
     if let Some(a) = &detail {
         s.detail.nr_luminance = a.nr_luminance;
         s.detail.nr_color = a.nr_color;
@@ -333,7 +350,11 @@ pub fn plan(inp: &Inputs) -> Plan {
         if let Some(id) = subject_id {
             let person = inp.subject.as_ref().is_some_and(|x| x.source == SubjectSource::Person);
             let (gt, gc) = (s.effects.texture, s.effects.clarity);
-            tune(src, info, &mut s, id, rep, |a, r| subject_finish(a, r, person, gt, gc, &prof.subject));
+            let mut sp = prof.subject.clone();
+            sp.object_texture_total *= noise_scale;
+            sp.object_clarity_total *= noise_scale;
+            sp.person_clarity_total *= noise_scale;
+            tune(src, info, &mut s, id, rep, |a, r| subject_finish(a, r, person, gt, gc, &sp));
             // The background: only when the subject is a part of the picture, not most of it.
             if prof.background.enabled
                 && subject_cov <= prof.background.max_subject_cover
@@ -360,7 +381,70 @@ pub fn plan(inp: &Inputs) -> Plan {
             }
         }
     }
-    Plan { settings: s, tone: a, tone_audit, scene, wb, repair, effects, detail, adaptive, finish, manual_wb }
+    let guard = if prof.guard.enabled { final_guard(src, info, d, &mut s, &prof.guard) } else { Vec::new() };
+    Plan { settings: s, tone: a, tone_audit, scene, wb, repair, effects, detail, adaptive, finish, manual_wb, guard, noise_scale }
+}
+
+/// The final inspection: the whole planned edit rendered against the photo as it came in. New
+/// white clipping past the limit is taken back (Whites, then Highlights, then up to 0.4 EV of
+/// the planned brightening, together, by the least that meets the limit); new black clipping
+/// likewise (Blacks, Shadows). Local masks are left as they were tuned.
+fn final_guard(src: &Rgb32f, info: &SourceInfo, before: &DevelopSettings, s: &mut DevelopSettings, g: &crate::auto_profile::GuardProfile) -> Vec<String> {
+    const SIDE: usize = 320;
+    let proxy = lightcraft_raster::resample::fit(src, SIDE, SIDE, lightcraft_raster::resample::Filter::Box);
+    let req = crate::RenderRequest::fit(SIDE, SIDE);
+    let measure = |t: &DevelopSettings| look(&crate::render(&proxy, info, t, &req).image.data);
+    let orig = measure(before);
+    let mut notes = Vec::new();
+    let now = measure(s);
+    let wl = orig.white_clip + g.white_clip;
+    if now.white_clip > wl {
+        let (w0, h0, e0) = (s.light.whites, s.light.highlights, s.light.exposure);
+        let back_e = (e0 - before.light.exposure).clamp(0.0, 0.4);
+        let at = |k: f64| {
+            let mut t = s.clone();
+            t.light.whites = (w0 - k * (w0 + 30.0).max(0.0)).round();
+            t.light.highlights = (h0 - k * (h0 + 60.0).max(0.0)).round();
+            t.light.exposure = e0 - k * back_e;
+            t
+        };
+        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).white_clip <= wl);
+        let t = at(k);
+        notes.push(format!(
+            "highlights held: new white clipping {:.2} % → {:.2} % (whites {:+}, highlights {:+}, exposure {:+.2})",
+            (now.white_clip - orig.white_clip) * 100.0,
+            (measure(&t).white_clip - orig.white_clip) * 100.0,
+            t.light.whites - w0,
+            t.light.highlights - h0,
+            t.light.exposure - e0
+        ));
+        s.light.whites = t.light.whites;
+        s.light.highlights = t.light.highlights;
+        s.light.exposure = t.light.exposure;
+    }
+    let now = measure(s);
+    let bl = orig.black_clip + g.black_clip;
+    if now.black_clip > bl {
+        let (b0, sh0) = (s.light.blacks, s.light.shadows);
+        let at = |k: f64| {
+            let mut t = s.clone();
+            t.light.blacks = (b0 + k * (-b0).max(0.0) + k * 10.0).round();
+            t.light.shadows = (sh0 + k * 15.0).round();
+            t
+        };
+        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).black_clip <= bl);
+        let t = at(k);
+        notes.push(format!(
+            "shadows held: new black clipping {:.2} % → {:.2} % (blacks {:+}, shadows {:+})",
+            (now.black_clip - orig.black_clip) * 100.0,
+            (measure(&t).black_clip - orig.black_clip) * 100.0,
+            t.light.blacks - b0,
+            t.light.shadows - sh0
+        ));
+        s.light.blacks = t.light.blacks;
+        s.light.shadows = t.light.shadows;
+    }
+    notes
 }
 
 /// A subject's presence: a touch of texture and clarity on things, gentler on people (skin).

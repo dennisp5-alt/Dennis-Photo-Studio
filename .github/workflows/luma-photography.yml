@@ -1,0 +1,159 @@
+name: Luma Photography
+
+on:
+  push:
+    branches: [luma-photography/main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: luma-photography
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Engine, Smart Auto and Research Lab tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit Luma Photography identity and wiring
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          g=Path('apps/lightcraft-android/android/app/build.gradle.kts').read_text()
+          assert 'com.dennis.lumaphotography' in g
+          vm=Path('apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/ui/AppViewModel.kt').read_text()
+          assert 'private const val SMART_AUTO_PROFILE = "g2-balanced"' in vm and 'put("profile", SMART_AUTO_PROFILE)' in vm
+          sa=Path('crates/pipeline/src/smart_auto.rs').read_text()
+          assert 'fn final_guard(' in sa and 'a.exposure = a.exposure.min(0.0);' in sa
+          ap=Path('crates/pipeline/src/auto_profile.rs').read_text()
+          assert 'pub fn g2_balanced()' in ap and 'pub fn lumaworks_beta9()' in ap
+          print('Luma Photography wiring: PASS')
+          PY
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal
+          rustup default 1.99.0
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          cache-on-failure: true
+      - name: Pipeline, profile and photo regression tests
+        run: |
+          cargo +1.99.0 test -p lightcraft-pipeline --locked --lib --test s23_photos
+          cargo +1.99.0 test -p luma-lab --locked
+      - name: Engine Smart Auto command tests
+        run: cargo +1.99.0 test -p lightcraft-engine --locked --lib smart_auto
+
+  apk:
+    name: ARM64 test APK
+    # Saves Actions minutes: the APK is built only on request (Run workflow).
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Android SDK manager
+        run: |
+          MANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          test -x "$MANAGER"
+          echo "$(dirname "$MANAGER")" >> "$GITHUB_PATH"
+      - name: Android SDK 37.0 and NDK 29
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --channel=3 "platforms;android-37.0" "ndk;29.0.14206865"
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+            ln -s "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+          fi
+      - name: Rust toolchain and target
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal --target aarch64-linux-android
+          rustup default 1.99.0
+          cargo +1.99.0 install cargo-ndk --version 4.1.2 --locked
+      - name: Cache native Rust build and dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          cache-on-failure: true
+      - name: Type-check native engine and Android HEIC feature
+        run: |
+          cargo +1.99.0 check -p lightcraft-engine --features lightcraft-codecs/heif --locked
+          cargo +1.99.0 check -p lightcraft-android --features heic --locked
+      - name: Bundle checksum-verified offline ADE20K weights
+        run: |
+          set -euo pipefail
+          ASSETS=apps/lightcraft-android/android/app/src/main/assets
+          mkdir -p "$ASSETS"
+          curl --fail --location --retry 5 --retry-delay 4 --connect-timeout 30 \
+            "https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model.onnx?download=true" \
+            --output "$ASSETS/segformer_b0_ade.onnx"
+          echo "3e5c18a4be395f16646438d54c42377ddc202edfa33d5eced0c9506de75c44c2  $ASSETS/segformer_b0_ade.onnx" | sha256sum --check
+          test "$(stat -c%s "$ASSETS/segformer_b0_ade.onnx")" -gt 10000000
+      - name: Bundle offline person-matting weights (MODNet, Apache-2.0)
+        run: |
+          set -euo pipefail
+          ASSETS=apps/lightcraft-android/android/app/src/main/assets
+          mkdir -p "$ASSETS"
+          curl --fail --location --retry 5 --retry-delay 4 --connect-timeout 30 \
+            "https://huggingface.co/Xenova/modnet/resolve/main/onnx/model.onnx?download=true" \
+            --output "$ASSETS/modnet_portrait.onnx"
+          sha256sum "$ASSETS/modnet_portrait.onnx"
+          test "$(stat -c%s "$ASSETS/modnet_portrait.onnx")" -gt 20000000
+      - name: Bundle offline salient-object weights (U2-Netp, Apache-2.0)
+        run: |
+          set -euo pipefail
+          ASSETS=apps/lightcraft-android/android/app/src/main/assets
+          mkdir -p "$ASSETS"
+          curl --fail --location --retry 5 --retry-delay 4 --connect-timeout 30 \
+            "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx" \
+            --output "$ASSETS/u2netp_salient.onnx"
+          echo "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8  $ASSETS/u2netp_salient.onnx" | sha256sum --check
+      - name: Kotlin unit tests
+        working-directory: apps/lightcraft-android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest -Plightcraft.abis=arm64-v8a
+      - name: Assemble ARM64 APK
+        working-directory: apps/lightcraft-android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug -Plightcraft.abis=arm64-v8a
+      - name: Verify APK
+        run: |
+          APK=apps/lightcraft-android/android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          ls -lh "$APK"
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Luma-Photography-ARM64
+          path: apps/lightcraft-android/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish as a pre-release (direct download link)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          V=$(sed -n 's/^lightcraft.version=//p' apps/lightcraft-android/android/gradle.properties)
+          cp apps/lightcraft-android/android/app/build/outputs/apk/debug/app-debug.apk "LumaPhotography-$V-arm64.apk"
+          TAG="luma-photography-v$V"
+          gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create "$TAG" "LumaPhotography-$V-arm64.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Luma Photography $V" \
+            --notes "First Luma Photography test build. Installs alongside LumaWorks (separate app). Smart Auto uses the Generation 2 profile (g2-balanced): quieter texture and clarity, noise-aware local contrast and a final clipping inspection. Validated in the Research Lab: rejected edits 16 -> 2 on 55 photos and 6 -> 1 on 18 held-out photos vs LumaWorks beta.9."

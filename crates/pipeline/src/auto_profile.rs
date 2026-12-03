@@ -27,6 +27,7 @@ pub struct AutoProfile {
     pub subject: SubjectProfile,
     pub background: BackgroundProfile,
     pub sky: SkyProfile,
+    pub guard: GuardProfile,
 }
 
 /// The global tone and white balance (the established Smart Auto tone planner).
@@ -93,6 +94,13 @@ pub struct EffectsProfile {
     /// Multiplies Auto Effects' Texture / Clarity.
     pub texture_scale: f64,
     pub clarity_scale: f64,
+    /// Noise-aware enhancement: Texture / Clarity (global and the subject's top-up) are scaled
+    /// down as the photo's measured noise (Auto Detail's luminance NR estimate, plus 4 per EV of
+    /// planned brightening) rises from `noise_soft` to `noise_hard`, to `noise_min_scale` at most.
+    /// 1.0 = off.
+    pub noise_soft: f64,
+    pub noise_hard: f64,
+    pub noise_min_scale: f64,
 }
 
 /// Auto Detail (noise reduction, sharpening).
@@ -137,6 +145,19 @@ pub struct BackgroundProfile {
     pub max_subject_cover: f64,
     /// Darkest it is set back (EV, negative).
     pub darken_limit: f64,
+}
+
+/// The final inspection: after every stage, the planned result is rendered and compared with
+/// the photo as it came in; new white or black clipping above these limits is taken back
+/// (Whites, Highlights and a little Exposure for whites; Blacks and Shadows for blacks).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GuardProfile {
+    pub enabled: bool,
+    /// New white clipping allowed (fraction of pixels).
+    pub white_clip: f64,
+    /// New black clipping allowed.
+    pub black_clip: f64,
 }
 
 /// The sky.
@@ -197,7 +218,14 @@ impl Default for FinishProfile {
 }
 impl Default for EffectsProfile {
     fn default() -> Self {
-        EffectsProfile { enabled: true, texture_scale: 1.0, clarity_scale: 1.0 }
+        EffectsProfile {
+            enabled: true,
+            texture_scale: 1.0,
+            clarity_scale: 1.0,
+            noise_soft: 2.0,
+            noise_hard: 10.0,
+            noise_min_scale: 1.0,
+        }
     }
 }
 impl Default for DetailProfile {
@@ -228,6 +256,11 @@ impl Default for SubjectProfile {
 impl Default for BackgroundProfile {
     fn default() -> Self {
         BackgroundProfile { enabled: true, max_subject_cover: 0.70, darken_limit: -0.35 }
+    }
+}
+impl Default for GuardProfile {
+    fn default() -> Self {
+        GuardProfile { enabled: false, white_clip: 0.003, black_clip: 0.004 }
     }
 }
 impl Default for SkyProfile {
@@ -264,6 +297,7 @@ impl AutoProfile {
             subject: SubjectProfile::default(),
             background: BackgroundProfile::default(),
             sky: SkyProfile::default(),
+            guard: GuardProfile::default(),
         }
     }
 
@@ -279,7 +313,11 @@ impl AutoProfile {
         p.effects.enabled = false;
         p.subject.enabled = false;
         p.background.enabled = false;
-        p.sky.enabled = false;
+        // round 1: holding a bright sky's highlights is correction (d06 clipped 10.9 % without it)
+        p.sky.pale_saturation = 0.0;
+        p.sky.grey_dehaze = 0.0;
+        p.sky.grey_clarity = 0.0;
+        p.guard.enabled = true;
         p
     }
 
@@ -290,11 +328,16 @@ impl AutoProfile {
         let mut p = Self::lumaworks_beta9();
         p.id = "g2-balanced".into();
         p.description = "Luma Photography G2: correction with balanced enhancement".into();
-        p.effects.texture_scale = 0.8;
-        p.effects.clarity_scale = 0.8;
+        // round 1 (P2 "quiet"): half texture, less clarity, a lower whites cap — rejects 13 → 8
+        p.effects.texture_scale = 0.5;
+        p.effects.clarity_scale = 0.6;
         p.finish.colour_gain = 1.08;
-        p.subject.object_texture_total = 15.0;
-        p.subject.object_clarity_total = 15.0;
+        p.finish.whites_cap = 25.0;
+        p.subject.object_texture_total = 10.0;
+        p.subject.object_clarity_total = 10.0;
+        // round 2: noise-aware local contrast and a final clipping inspection
+        p.effects.noise_min_scale = 0.4;
+        p.guard.enabled = true;
         p
     }
 
@@ -318,6 +361,9 @@ impl AutoProfile {
         p.sky.blue_highlights = -20.0;
         p.subject.object_texture_total = 20.0;
         p.subject.object_clarity_total = 20.0;
+        p.effects.noise_min_scale = 0.5;
+        p.guard.enabled = true;
+        p.guard.white_clip = 0.005;
         p
     }
 
@@ -363,6 +409,7 @@ impl AutoProfile {
         let s = &mut self.subject;
         let b = &mut self.background;
         let k = &mut self.sky;
+        let g = &mut self.guard;
         let bounds: Vec<Bound> = vec![
             ("finish.low_key_median", &mut f.low_key_median, 20.0, 120.0),
             ("finish.low_key_p95", &mut f.low_key_p95, 60.0, 200.0),
@@ -385,6 +432,11 @@ impl AutoProfile {
             ("finish.portrait_cover", &mut f.portrait_cover, 0.05, 0.9),
             ("effects.texture_scale", &mut e.texture_scale, 0.0, 2.0),
             ("effects.clarity_scale", &mut e.clarity_scale, 0.0, 2.0),
+            ("effects.noise_soft", &mut e.noise_soft, 0.0, 30.0),
+            ("effects.noise_hard", &mut e.noise_hard, 0.0, 40.0),
+            ("effects.noise_min_scale", &mut e.noise_min_scale, 0.0, 1.0),
+            ("guard.white_clip", &mut g.white_clip, 0.0, 0.02),
+            ("guard.black_clip", &mut g.black_clip, 0.0, 0.03),
             ("detail.sharpen_scale", &mut d.sharpen_scale, 0.0, 2.0),
             ("subject.min_cover", &mut s.min_cover, 0.0, 0.5),
             ("subject.max_cover", &mut s.max_cover, 0.3, 1.0),
@@ -424,6 +476,10 @@ impl AutoProfile {
         if self.subject.min_cover > self.subject.max_cover {
             notes.push("subject.min_cover above max_cover: swapped".into());
             std::mem::swap(&mut self.subject.min_cover, &mut self.subject.max_cover);
+        }
+        if self.effects.noise_hard <= self.effects.noise_soft {
+            notes.push("effects.noise_hard not above noise_soft: set to noise_soft + 1".into());
+            self.effects.noise_hard = self.effects.noise_soft + 1.0;
         }
         if self.finish.whites_target_p99 < self.finish.whites_trigger_p99 {
             notes.push("finish.whites_target_p99 below its trigger: raised to it".into());

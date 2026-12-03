@@ -30,10 +30,10 @@ pub fn csv(results: &[PhotoResult]) -> String {
             };
             let _ = write!(
                 s,
-                "{},{},{},{},\"{}\",{},{:.0},{:.0},{},\"{}\",\"{}\"",
+                "{},{},\"{}\",{},\"{}\",{},{:.0},{:.0},{},\"{}\",\"{}\"",
                 r.stem,
                 r.photo.set,
-                r.photo.provenance,
+                r.photo.provenance.replace('"', "'"),
                 r.photo.people,
                 r.photo.tags.join(" "),
                 c.id,
