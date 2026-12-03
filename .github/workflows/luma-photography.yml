@@ -3,6 +3,7 @@ name: Luma Photography
 on:
   push:
     branches: [luma-photography/main]
+    paths-ignore: ["docs/**", "tools/**", "profiles/**", "**.md"]
   workflow_dispatch:
 
 permissions:
@@ -156,4 +157,4 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release create "$TAG" "LumaPhotography-$V-arm64.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Luma Photography $V" \
-            --notes "First Luma Photography test build. Installs alongside LumaWorks (separate app). Smart Auto uses the Generation 2 profile (g2-balanced): quieter texture and clarity, noise-aware local contrast and a final clipping inspection. Validated in the Research Lab: rejected edits 16 -> 2 on 55 photos and 6 -> 1 on 18 held-out photos vs LumaWorks beta.9."
+            --notes "Luma Photography test build. Installs alongside LumaWorks. Smart Auto uses the g2-balanced profile: noise-aware local contrast, final clipping inspection, white balance checked against independent estimators, dusk/blue-hour protection, storm skies kept grey. See docs/luma/FINDINGS_ROUND_4.md."

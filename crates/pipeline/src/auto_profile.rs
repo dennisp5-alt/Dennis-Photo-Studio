@@ -28,6 +28,8 @@ pub struct AutoProfile {
     pub background: BackgroundProfile,
     pub sky: SkyProfile,
     pub guard: GuardProfile,
+    pub wb: WbProfile,
+    pub dusk: DuskProfile,
 }
 
 /// The global tone and white balance (the established Smart Auto tone planner).
@@ -160,6 +162,35 @@ pub struct GuardProfile {
     pub black_clip: f64,
 }
 
+/// White balance confidence (round 4): the planned white balance checked against independent
+/// estimators (protected Gray World, Shades of Gray, Gray Edge, White Patch).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WbProfile {
+    pub gate: bool,
+    /// Estimator agreement at which the planned move is trusted in full.
+    pub full_agreement: f64,
+    /// The least of the move kept when they disagree.
+    pub min_scale: f64,
+}
+
+/// Dusk and blue hour (round 4): a twilight sky over a dark foreground keeps its mood — the global
+/// brightening and the Dark-areas repair are limited.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DuskProfile {
+    pub enabled: bool,
+    pub sky_min_cover: f64,
+    /// Sky median (display levels, as the photo came in) between these: darker is night, brighter is day.
+    pub sky_min_median: f64,
+    pub sky_max_median: f64,
+    /// The foreground must be darker than this (display levels).
+    pub ground_max_median: f64,
+    /// Exposure the plan may add at dusk (EV) and the Dark-areas repair's exposure limit.
+    pub max_exposure: f64,
+    pub dark_repair_max: f64,
+}
+
 /// The sky.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -177,6 +208,11 @@ pub struct SkyProfile {
     pub grey_highlights: f64,
     pub grey_dehaze: f64,
     pub grey_clarity: f64,
+    /// A sky whose median sits this far (display levels) above its 10th percentile holds dark cloud
+    /// masses: a storm — treated as grey (no added colour). 255 = off.
+    pub storm_spread: f64,
+    /// Upper limit on the saturation a pale blue sky is given.
+    pub pale_saturation_max: f64,
 }
 
 impl Default for AutoProfile {
@@ -263,6 +299,24 @@ impl Default for GuardProfile {
         GuardProfile { enabled: false, white_clip: 0.003, black_clip: 0.004 }
     }
 }
+impl Default for WbProfile {
+    fn default() -> Self {
+        WbProfile { gate: false, full_agreement: 0.3, min_scale: 0.35 }
+    }
+}
+impl Default for DuskProfile {
+    fn default() -> Self {
+        DuskProfile {
+            enabled: false,
+            sky_min_cover: 0.12,
+            sky_min_median: 22.0,
+            sky_max_median: 150.0,
+            ground_max_median: 75.0,
+            max_exposure: 0.6,
+            dark_repair_max: 0.5,
+        }
+    }
+}
 impl Default for SkyProfile {
     fn default() -> Self {
         SkyProfile {
@@ -276,12 +330,23 @@ impl Default for SkyProfile {
             grey_highlights: -25.0,
             grey_dehaze: 10.0,
             grey_clarity: 8.0,
+            storm_spread: 255.0,
+            pale_saturation_max: 100.0,
         }
     }
 }
 
 /// One validated bound: (path, value, min, max).
 type Bound<'a> = (&'static str, &'a mut f64, f64, f64);
+
+/// Round 4 (research round 3's borrowings): white balance checked against independent estimators,
+/// dusk kept as dusk, storm skies kept grey and pale skies given colour within limits.
+fn round4(p: &mut AutoProfile) {
+    p.wb.gate = true;
+    p.dusk.enabled = true;
+    p.sky.storm_spread = 45.0;
+    p.sky.pale_saturation_max = 12.0;
+}
 
 impl AutoProfile {
     /// LumaWorks 0.6.33-beta.9's Smart Auto, unchanged: the comparison baseline.
@@ -298,6 +363,8 @@ impl AutoProfile {
             background: BackgroundProfile::default(),
             sky: SkyProfile::default(),
             guard: GuardProfile::default(),
+            wb: WbProfile::default(),
+            dusk: DuskProfile::default(),
         }
     }
 
@@ -318,6 +385,7 @@ impl AutoProfile {
         p.sky.grey_dehaze = 0.0;
         p.sky.grey_clarity = 0.0;
         p.guard.enabled = true;
+        round4(&mut p);
         p
     }
 
@@ -338,6 +406,7 @@ impl AutoProfile {
         // round 2: noise-aware local contrast and a final clipping inspection
         p.effects.noise_min_scale = 0.4;
         p.guard.enabled = true;
+        round4(&mut p);
         p
     }
 
@@ -364,6 +433,7 @@ impl AutoProfile {
         p.effects.noise_min_scale = 0.5;
         p.guard.enabled = true;
         p.guard.white_clip = 0.005;
+        round4(&mut p);
         p
     }
 
@@ -410,6 +480,8 @@ impl AutoProfile {
         let b = &mut self.background;
         let k = &mut self.sky;
         let g = &mut self.guard;
+        let w = &mut self.wb;
+        let dk = &mut self.dusk;
         let bounds: Vec<Bound> = vec![
             ("finish.low_key_median", &mut f.low_key_median, 20.0, 120.0),
             ("finish.low_key_p95", &mut f.low_key_p95, 60.0, 200.0),
@@ -435,6 +507,16 @@ impl AutoProfile {
             ("effects.noise_soft", &mut e.noise_soft, 0.0, 30.0),
             ("effects.noise_hard", &mut e.noise_hard, 0.0, 40.0),
             ("effects.noise_min_scale", &mut e.noise_min_scale, 0.0, 1.0),
+            ("wb.full_agreement", &mut w.full_agreement, 0.01, 1.0),
+            ("wb.min_scale", &mut w.min_scale, 0.0, 1.0),
+            ("dusk.sky_min_cover", &mut dk.sky_min_cover, 0.0, 1.0),
+            ("dusk.sky_min_median", &mut dk.sky_min_median, 0.0, 255.0),
+            ("dusk.sky_max_median", &mut dk.sky_max_median, 0.0, 255.0),
+            ("dusk.ground_max_median", &mut dk.ground_max_median, 0.0, 255.0),
+            ("dusk.max_exposure", &mut dk.max_exposure, 0.0, 2.0),
+            ("dusk.dark_repair_max", &mut dk.dark_repair_max, 0.0, 2.0),
+            ("sky.storm_spread", &mut k.storm_spread, 0.0, 255.0),
+            ("sky.pale_saturation_max", &mut k.pale_saturation_max, 0.0, 100.0),
             ("guard.white_clip", &mut g.white_clip, 0.0, 0.02),
             ("guard.black_clip", &mut g.black_clip, 0.0, 0.03),
             ("detail.sharpen_scale", &mut d.sharpen_scale, 0.0, 2.0),

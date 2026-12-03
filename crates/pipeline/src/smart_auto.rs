@@ -114,6 +114,10 @@ pub struct Plan {
     pub guard: Vec<String>,
     /// Noise-aware Texture / Clarity scale (1 = untouched).
     pub noise_scale: f64,
+    /// White balance confidence check (round 4).
+    pub wb_gate: Vec<String>,
+    /// Dusk guard (round 4).
+    pub dusk: Option<String>,
 }
 
 impl Plan {
@@ -219,7 +223,16 @@ pub fn plan(inp: &Inputs) -> Plan {
     let prof = &inp.options.profile;
     // 1. Global: white balance (a Custom/eyedropper one or a preset's is kept) and tone.
     let manual_wb = !matches!(d.wb.mode, WbMode::AsShot | WbMode::Auto);
-    let wb = (!manual_wb).then(|| crate::auto::auto_wb_report_balanced(src, info));
+    let mut wb = (!manual_wb).then(|| crate::auto::auto_wb_report_balanced(src, info));
+    // Round 4: the planned white balance checked against independent estimators.
+    let mut wb_gate = Vec::new();
+    if let (Some(r), true) = (wb.as_mut(), prof.wb.gate) {
+        let suite = crate::wb_suite::estimate(src, info);
+        let (t, ti, notes) = crate::wb_suite::gate(r.temp, r.tint, info, &suite, prof.wb.full_agreement, prof.wb.min_scale);
+        r.temp = t;
+        r.tint = ti;
+        wb_gate = notes;
+    }
     let planned_wb = wb.as_ref().map(|r| {
         let mut w = d.wb;
         w.mode = WbMode::Auto;
@@ -344,6 +357,8 @@ pub fn plan(inp: &Inputs) -> Plan {
         }
         r.report
     });
+    // Round 4: dusk and blue hour keep their mood.
+    let dusk = if prof.dusk.enabled { dusk_guard(src, info, d, inp.scene, &mut s, &prof.dusk) } else { None };
     // 5. Subject, background, sky: each tuned by the per-mask Auto, in that order, on the
     //    photo with everything before it applied.
     if let Some(rep) = adaptive.as_mut() {
@@ -382,7 +397,60 @@ pub fn plan(inp: &Inputs) -> Plan {
         }
     }
     let guard = if prof.guard.enabled { final_guard(src, info, d, &mut s, &prof.guard) } else { Vec::new() };
-    Plan { settings: s, tone: a, tone_audit, scene, wb, repair, effects, detail, adaptive, finish, manual_wb, guard, noise_scale }
+    Plan { settings: s, tone: a, tone_audit, scene, wb, repair, effects, detail, adaptive, finish, manual_wb, guard, noise_scale, wb_gate, dusk }
+}
+
+/// Twilight: a sky between night and day over a dark foreground (the scene map says which is which,
+/// measured on the photo as it came in). The plan's brightening and the Dark-areas repair are
+/// limited so dusk stays dusk.
+fn dusk_guard(
+    src: &Rgb32f,
+    info: &SourceInfo,
+    before: &DevelopSettings,
+    scene: Option<&crate::defect_repair::SceneMap>,
+    s: &mut DevelopSettings,
+    p: &crate::auto_profile::DuskProfile,
+) -> Option<String> {
+    let scene = scene?;
+    const SIDE: usize = 256;
+    let proxy = lightcraft_raster::resample::fit(src, SIDE, SIDE, lightcraft_raster::resample::Filter::Box);
+    let img = crate::render(&proxy, info, before, &crate::RenderRequest::fit(SIDE, SIDE)).image;
+    let (w, h) = (img.width, img.height);
+    let (mut sky, mut ground) = (Vec::new(), Vec::new());
+    for y in 0..h {
+        for x in 0..w {
+            let c = img.data[y * w + x];
+            let l = 0.2126 * c[0] as f64 + 0.7152 * c[1] as f64 + 0.0722 * c[2] as f64;
+            let g = scene.at((x as f64 + 0.5) / w as f64, (y as f64 + 0.5) / h as f64);
+            if g == crate::defect_repair::Group::Sky { sky.push(l) } else { ground.push(l) }
+        }
+    }
+    let n = (w * h) as f64;
+    if (sky.len() as f64) < n * p.sky_min_cover || ground.is_empty() {
+        return None;
+    }
+    let med = |v: &mut Vec<f64>| {
+        v.sort_by(|a, b| a.total_cmp(b));
+        v[v.len() / 2]
+    };
+    let (sm, gm) = (med(&mut sky), med(&mut ground));
+    if !(p.sky_min_median..=p.sky_max_median).contains(&sm) || gm > p.ground_max_median {
+        return None;
+    }
+    let mut did = Vec::new();
+    let lift = s.light.exposure - before.light.exposure;
+    if lift > p.max_exposure {
+        s.light.exposure = before.light.exposure + p.max_exposure;
+        did.push(format!("exposure +{lift:.2} → +{:.2} EV", p.max_exposure));
+    }
+    for m in s.masks.iter_mut().filter(|m| m.name.starts_with("Auto Repair · Dark")) {
+        if m.adjust.exposure > p.dark_repair_max {
+            did.push(format!("dark areas +{:.2} → +{:.2} EV", m.adjust.exposure, p.dark_repair_max));
+            m.adjust.exposure = p.dark_repair_max;
+            m.adjust.shadows = m.adjust.shadows.min(25.0);
+        }
+    }
+    Some(format!("dusk (sky {sm:.0}, foreground {gm:.0}): {}", if did.is_empty() { "nothing to limit".into() } else { did.join(", ") }))
 }
 
 /// The final inspection: the whole planned edit rendered against the photo as it came in. New
@@ -722,11 +790,12 @@ fn sky_finish(mut a: LocalAdjustments, r: &crate::mask_auto::RegionStats, p: &Sk
     if warm {
         return a; // sunset / golden hour
     }
-    if r.blueness > p.blue_blueness {
+    let storm = r.median - r.p10 > p.storm_spread;
+    if r.blueness > p.blue_blueness && !storm {
         // a pale or washed blue gets colour back; a deep blue sky only keeps its clouds
         a.highlights = a.highlights.min(p.blue_highlights);
         if r.chroma < p.pale_chroma {
-            a.saturation = a.saturation.max(p.pale_saturation);
+            a.saturation = a.saturation.max(p.pale_saturation).min(p.pale_saturation_max);
         } else {
             a.saturation = a.saturation.min(0.0);
         }
@@ -735,6 +804,9 @@ fn sky_finish(mut a: LocalAdjustments, r: &crate::mask_auto::RegionStats, p: &Sk
         a.highlights = a.highlights.min(p.grey_highlights);
         a.dehaze = a.dehaze.max(p.grey_dehaze);
         a.clarity = a.clarity.max(p.grey_clarity);
+        if storm {
+            a.saturation = a.saturation.min(0.0); // storm clouds keep their grey
+        }
     }
     a
 }
