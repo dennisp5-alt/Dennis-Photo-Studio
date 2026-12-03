@@ -855,6 +855,17 @@ private fun UndoButton(vm: AppViewModel, ed: EditorState) {
                         LcIcon(LcIcon.Undo, null, tint = Lc.menuIcon, size = 22.dp)
                         Text("Reset", color = Lc.menuText, fontFamily = Inter, fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp))
                     }
+                    // Smart Auto strength: tap to step Gentle → Normal → Strong; Auto runs again at it
+                    Row(
+                        Modifier.fillMaxWidth().height(40.dp).clickable(role = Role.Button) {
+                            open = false
+                            vm.cycleAutoStrength()
+                        }.padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LcIcon(LcIcon.Auto, null, tint = Lc.menuIcon, size = 22.dp)
+                        Text("Auto strength: ${vm.autoStrengthLabel}", color = Lc.menuText, fontFamily = Inter, fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp))
+                    }
                     // the open tool's own reset
                     val toolReset = when {
                         ed.tool == MainTool.CROP && ed.cropTab == "geometry" -> "Reset Geometry" to { vm.resetSectionNamed("geometry") }

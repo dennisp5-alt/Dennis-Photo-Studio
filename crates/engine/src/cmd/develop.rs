@@ -464,15 +464,20 @@ pub fn specs() -> Vec<CommandSpec> {
                 Some(s.source_now(id,level).map_err(|e|bad("develop.auto",e))?)
             } else { None };
             let scene_map=scene_param(p);
-            let plan=lightcraft_pipeline::smart_auto::plan(&lightcraft_pipeline::smart_auto::Inputs{
+            let mut plan=lightcraft_pipeline::smart_auto::plan(&lightcraft_pipeline::smart_auto::Inputs{
                 src:&src, detail_src:full.as_deref(), info:&info, current:&d,
                 scene:scene_map.as_ref(), subject:subject_param(p), sky:sky_param(p), options});
+            // Auto strength (0..1.5): Smart Auto's moves scaled from the photo as it was before
+            // Smart Auto — the same at every tap, never compounding.
+            let strength=p.get("strength").and_then(Value::as_f64).unwrap_or(1.0).clamp(0.0,1.5);
+            plan.scale(strength,&lightcraft_pipeline::smart_auto::reference(&d),&info);
             edit(s,"develop.auto","Smart Auto",|d|{ plan.apply(d); Ok(()) })?;
             Ok(json!({"tone":plan.tone,"toneAudit":plan.tone_audit,"scene":plan.scene,"whiteBalance":plan.wb,
                 "repair":plan.repair,"effects":plan.effects,"detail":plan.detail,
                 "adaptive":plan.adaptive,"finish":plan.finish,
                 "profile":{"id":options_profile_id(p),"notes":profile_notes},
-                "manualWbPreserved":plan.manual_wb,
+                "manualWbPreserved":plan.manual_wb,"strength":strength,
+                "inspection":{"guard":plan.guard,"whiteBalance":plan.wb_gate,"dusk":plan.dusk,"noiseScale":plan.noise_scale},
                 "preservedWbMode":plan.manual_wb.then(||d.wb.mode.label())}))
         }),
         cmd!("develop.autoRepair", "Auto Repair", ["Photo"], None, "{} — finds blown highlights, dark areas in shadow, noisy lifted shadows, blue shade and distant haze in the photo as it is edited now and repairs each with its own local mask (\"Auto Repair · …\"); earlier Auto Repair masks are replaced → {defects, noise, kept, guard_amount, replaced, scene}; {scene?: {side, labels}} as develop.auto", has_active, |s, p| {

@@ -393,6 +393,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putStringSet("favoriteProfiles", next).apply()
     }
 
+    /** Smart Auto strength (Gentle 0.6, Normal 1.0, Strong 1.3), kept between launches. Auto always
+     * starts from the photo as it was before Smart Auto, so changing it never compounds. */
+    var autoStrength by mutableStateOf(prefs.getFloat("autoStrength", 1.0f))
+        private set
+
+    val autoStrengthLabel: String
+        get() = when {
+            autoStrength < 0.8f -> "Gentle"
+            autoStrength < 1.15f -> "Normal"
+            else -> "Strong"
+        }
+
+    /** Next strength (Gentle → Normal → Strong → Gentle) and Smart Auto again at it. */
+    fun cycleAutoStrength() {
+        val next = when {
+            autoStrength < 0.8f -> 1.0f
+            autoStrength < 1.15f -> 1.3f
+            else -> 0.6f
+        }
+        autoStrength = next
+        prefs.edit().putFloat("autoStrength", next).apply()
+        applySmartAuto()
+    }
+
     /** What the editor shows over the photo (its View options): `none`, `info` (where the photo is, its name and date) or `histogram`, kept between launches. */
     var viewOverlay by mutableStateOf(prefs.getString("viewOverlay", "none") ?: "none")
         private set
@@ -3227,6 +3251,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (sky != null) put("sky", sky)
                     // Luma Photography's Smart Auto: the Generation 2 profile (LumaWorks keeps beta.9's)
                     put("profile", SMART_AUTO_PROFILE)
+                    put("strength", autoStrength.toDouble())
                 }.toString()
                 runCatching {
                     e.command {
@@ -3248,7 +3273,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Repairs first: the message shows two lines, and the slider list is long.
                     val repaired = autoRepairShort(result.optJSONObject("repair"))
                     val regions = smartAutoRegions(result.optJSONObject("adaptive"))
-                    val text = "Smart Auto • " + listOfNotNull(regions, repaired, smartAutoSummary(result),
+                    val text = "Smart Auto" + (if (autoStrengthLabel != "Normal") " ($autoStrengthLabel)" else "") + " • " + listOfNotNull(regions, repaired, smartAutoSummary(result),
                         smartAutoFinishSummary(result)).joinToString(" • ")
                     if (repaired == null && regions == null) {
                         say(text, brief = true)

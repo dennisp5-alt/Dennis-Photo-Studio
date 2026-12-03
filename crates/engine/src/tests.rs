@@ -1336,3 +1336,27 @@ fn smart_auto_takes_a_tuning_profile_by_id_or_as_data() {
     assert!(s.execute("develop.auto",&json!({"profile":"no-such-profile"})).is_err());
     assert!(s.execute("develop.auto",&json!({"profile":{"schema":1,"id":"x","script":"anything"}})).is_err());
 }
+
+#[test]
+fn smart_auto_does_not_compound_and_takes_a_strength() {
+    let mut s=demo();
+    let p=json!({"profile":"g2-balanced"});
+    s.execute("develop.auto",&p).unwrap();
+    let once=active_dev(&s);
+    // tapping Auto again gives the same edit: every guard measures against the photo as it was
+    // before Smart Auto, not against Smart Auto's own earlier result
+    s.execute("develop.auto",&p).unwrap();
+    let twice=active_dev(&s);
+    assert_eq!(once.light,twice.light);
+    assert_eq!(once.color.vibrance,twice.color.vibrance);
+    assert_eq!((once.wb.temp,once.wb.tint),(twice.wb.temp,twice.wb.tint));
+    // strength 0: nothing of Smart Auto's global moves remains; 0.6 lies between
+    let r=s.execute("develop.auto",&json!({"profile":"g2-balanced","strength":0.0})).unwrap();
+    assert_eq!(r["strength"],0.0);
+    let none=active_dev(&s);
+    assert_eq!((none.light.exposure,none.light.whites,none.color.vibrance),(0.0,0.0,0.0));
+    s.execute("develop.auto",&json!({"profile":"g2-balanced","strength":0.6})).unwrap();
+    let gentle=active_dev(&s);
+    assert!(gentle.color.vibrance.abs()<=once.color.vibrance.abs());
+    assert!((gentle.light.exposure-0.6*once.light.exposure).abs()<1e-6);
+}

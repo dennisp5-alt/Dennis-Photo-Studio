@@ -157,4 +157,4 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release create "$TAG" "LumaPhotography-$V-arm64.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Luma Photography $V" \
-            --notes "Luma Photography test build. Installs alongside LumaWorks. Smart Auto uses the g2-balanced profile: noise-aware local contrast, final clipping inspection, white balance checked against independent estimators, dusk/blue-hour protection, storm skies kept grey. See docs/luma/FINDINGS_ROUND_4.md."
+            --notes "Luma Photography test build. Installs alongside LumaWorks. Smart Auto uses the g2-balanced profile: noise-aware local contrast, final clipping inspection, white balance checked against independent estimators, dusk/blue-hour protection, storm skies kept grey, contrast floor (no flattened HDR look), colour limit on already-vivid photos, no extra sharpening on phone-sharpened files, Auto strength (Gentle / Normal / Strong) in the undo menu, repeated Auto no longer compounds. See docs/luma/FINDINGS_ROUND_5.md."

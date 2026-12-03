@@ -112,6 +112,9 @@ pub struct DetailProfile {
     pub enabled: bool,
     /// Multiplies Auto Detail's sharpening amount.
     pub sharpen_scale: f64,
+    /// Round 5: no capture sharpening when the file is already sharpened (edge overshoot measured at
+    /// native resolution above this). 0 = off.
+    pub sharpened_overshoot: f64,
 }
 
 /// The adaptive subject mask.
@@ -160,6 +163,15 @@ pub struct GuardProfile {
     pub white_clip: f64,
     /// New black clipping allowed.
     pub black_clip: f64,
+    /// Round 5: the edit may not flatten the photo — global contrast (OKLab lightness spread) kept at
+    /// least this share of the original's; shadow lifts are taken back first. 0 = off.
+    pub contrast_floor: f64,
+    /// Round 5: colour limits — the 95th percentile of chroma may grow by this factor (photos that are
+    /// already vivid stay vivid, not neon), the mean by `chroma_mean_gain`. 0 = off.
+    pub chroma_p95_gain: f64,
+    pub chroma_mean_gain: f64,
+    /// Round 5: the Dark-areas repair's exposure limit in every scene (EV).
+    pub dark_repair_max: f64,
 }
 
 /// White balance confidence (round 4): the planned white balance checked against independent
@@ -266,7 +278,7 @@ impl Default for EffectsProfile {
 }
 impl Default for DetailProfile {
     fn default() -> Self {
-        DetailProfile { enabled: true, sharpen_scale: 1.0 }
+        DetailProfile { enabled: true, sharpen_scale: 1.0, sharpened_overshoot: 0.0 }
     }
 }
 impl Default for SubjectProfile {
@@ -296,7 +308,15 @@ impl Default for BackgroundProfile {
 }
 impl Default for GuardProfile {
     fn default() -> Self {
-        GuardProfile { enabled: false, white_clip: 0.003, black_clip: 0.004 }
+        GuardProfile {
+            enabled: false,
+            white_clip: 0.003,
+            black_clip: 0.004,
+            contrast_floor: 0.0,
+            chroma_p95_gain: 0.0,
+            chroma_mean_gain: 0.0,
+            dark_repair_max: 2.0,
+        }
     }
 }
 impl Default for WbProfile {
@@ -346,6 +366,13 @@ fn round4(p: &mut AutoProfile) {
     p.dusk.enabled = true;
     p.sky.storm_spread = 45.0;
     p.sky.pale_saturation_max = 12.0;
+    // round 5 (Dennis's phone, alpha.2): flattened HDR look and neon greens on vivid phone files
+    p.guard.contrast_floor = 0.93;
+    p.guard.chroma_p95_gain = 1.08;
+    p.guard.chroma_mean_gain = 1.18;
+    p.guard.dark_repair_max = 0.7;
+    p.sky.pale_saturation_max = 6.0;
+    p.detail.sharpened_overshoot = 0.62;
 }
 
 impl AutoProfile {
@@ -517,6 +544,11 @@ impl AutoProfile {
             ("dusk.dark_repair_max", &mut dk.dark_repair_max, 0.0, 2.0),
             ("sky.storm_spread", &mut k.storm_spread, 0.0, 255.0),
             ("sky.pale_saturation_max", &mut k.pale_saturation_max, 0.0, 100.0),
+            ("guard.contrast_floor", &mut g.contrast_floor, 0.0, 1.0),
+            ("guard.chroma_p95_gain", &mut g.chroma_p95_gain, 0.0, 2.0),
+            ("guard.chroma_mean_gain", &mut g.chroma_mean_gain, 0.0, 2.0),
+            ("guard.dark_repair_max", &mut g.dark_repair_max, 0.0, 2.0),
+            ("detail.sharpened_overshoot", &mut d.sharpened_overshoot, 0.0, 5.0),
             ("guard.white_clip", &mut g.white_clip, 0.0, 0.02),
             ("guard.black_clip", &mut g.black_clip, 0.0, 0.03),
             ("detail.sharpen_scale", &mut d.sharpen_scale, 0.0, 2.0),

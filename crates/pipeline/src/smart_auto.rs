@@ -120,7 +120,80 @@ pub struct Plan {
     pub dusk: Option<String>,
 }
 
+/// The photo as Smart Auto found it, with Smart Auto's own earlier work taken out: what every
+/// guard measures against, so tapping Auto again gives the same result instead of compounding.
+pub fn reference(d: &DevelopSettings) -> DevelopSettings {
+    let mut r = d.clone();
+    r.light.exposure = 0.0;
+    r.light.contrast = 0.0;
+    r.light.highlights = 0.0;
+    r.light.shadows = 0.0;
+    r.light.whites = 0.0;
+    r.light.blacks = 0.0;
+    r.color.vibrance = 0.0;
+    r.color.saturation = 0.0;
+    r.curve.shadows = 0.0;
+    r.curve.darks = 0.0;
+    r.curve.lights = 0.0;
+    r.curve.highlights = 0.0;
+    r.effects.texture = 0.0;
+    r.effects.clarity = 0.0;
+    if r.wb.mode == WbMode::Auto {
+        r.wb.mode = WbMode::AsShot;
+    }
+    r.masks.retain(|m| !is_auto_repair(m) && !is_smart_auto_mask(m));
+    r
+}
+
 impl Plan {
+    /// Auto strength: Smart Auto's global moves scaled from the reference (0 = none, 1 = as
+    /// planned, up to 1.5) and its own masks' adjustments scaled with them.
+    pub fn scale(&mut self, k: f64, reference: &DevelopSettings, info: &SourceInfo) {
+        let k = k.clamp(0.0, 1.5);
+        if (k - 1.0).abs() < 1e-9 {
+            return;
+        }
+        let r = reference;
+        let s = &mut self.settings;
+        let lerp = |a: f64, b: f64| a + (b - a) * k;
+        s.light.exposure = lerp(r.light.exposure, s.light.exposure);
+        for (v, b) in [
+            (&mut s.light.contrast, r.light.contrast),
+            (&mut s.light.highlights, r.light.highlights),
+            (&mut s.light.shadows, r.light.shadows),
+            (&mut s.light.whites, r.light.whites),
+            (&mut s.light.blacks, r.light.blacks),
+            (&mut s.color.vibrance, r.color.vibrance),
+            (&mut s.color.saturation, r.color.saturation),
+            (&mut s.curve.shadows, r.curve.shadows),
+            (&mut s.curve.darks, r.curve.darks),
+            (&mut s.curve.lights, r.curve.lights),
+            (&mut s.curve.highlights, r.curve.highlights),
+            (&mut s.effects.texture, r.effects.texture),
+            (&mut s.effects.clarity, r.effects.clarity),
+        ] {
+            *v = (b + (*v - b) * k).round();
+        }
+        if self.wb.is_some() {
+            let (t0, ti0) = if r.wb.mode == WbMode::AsShot { (info.as_shot_temp, info.as_shot_tint) } else { (r.wb.temp, r.wb.tint) };
+            let shot_m = 1e6 / t0.max(1000.0);
+            let m = 1e6 / s.wb.temp.max(1000.0);
+            s.wb.temp = (1e6 / (shot_m + (m - shot_m) * k)).round();
+            s.wb.tint = (ti0 + (s.wb.tint - ti0) * k).round();
+        }
+        s.detail.sharpen_amount = (s.detail.sharpen_amount * k.min(1.0)).round();
+        for m in s.masks.iter_mut().filter(|m| is_auto_repair(m) || is_smart_auto_mask(m)) {
+            let a = &mut m.adjust;
+            for v in [
+                &mut a.temp, &mut a.tint, &mut a.contrast, &mut a.highlights, &mut a.shadows, &mut a.whites,
+                &mut a.blacks, &mut a.texture, &mut a.clarity, &mut a.dehaze, &mut a.saturation,
+            ] {
+                *v = (*v * k).round();
+            }
+            a.exposure *= k;
+        }
+    }
+
     /// Write Smart Auto's part of the edit into `d` (the edit may have moved on in between:
     /// only what Smart Auto owns is replaced — the person's RGB point curves, crop, local
     /// masks and everything else stay).
@@ -240,9 +313,12 @@ pub fn plan(inp: &Inputs) -> Plan {
         w.tint = r.tint;
         w
     });
-    let tone_audit = crate::auto::smart_auto_tone_report_balanced_with_wb(src, info, d, planned_wb);
+    // Everything below starts from the photo without Smart Auto's earlier work, so a second tap
+    // plans the same edit instead of building on the first.
+    let base = reference(d);
+    let tone_audit = crate::auto::smart_auto_tone_report_balanced_with_wb(src, info, &base, planned_wb);
     let a = tone_audit.final_tone.clone();
-    let mut s = d.clone();
+    let mut s = base.clone();
     s.light.exposure = a.exposure;
     s.light.contrast = a.contrast;
     s.light.highlights = a.highlights;
@@ -316,6 +392,12 @@ pub fn plan(inp: &Inputs) -> Plan {
         s.detail.nr_color_detail = a.nr_color_detail;
         s.detail.nr_color_smoothness = a.nr_color_smoothness;
         s.detail.sharpen_amount = (a.sharpen_amount * prof.detail.sharpen_scale).round();
+        if prof.detail.sharpened_overshoot > 0.0 && s.detail.sharpen_amount > 0.0 {
+            let o = edge_overshoot(inp.detail_src.unwrap_or(src));
+            if o > prof.detail.sharpened_overshoot {
+                s.detail.sharpen_amount = 0.0; // the camera already sharpened this file
+            }
+        }
         s.detail.sharpen_radius = a.sharpen_radius;
         s.detail.sharpen_detail = a.sharpen_detail;
         s.detail.sharpen_masking = a.sharpen_masking;
@@ -358,7 +440,7 @@ pub fn plan(inp: &Inputs) -> Plan {
         r.report
     });
     // Round 4: dusk and blue hour keep their mood.
-    let dusk = if prof.dusk.enabled { dusk_guard(src, info, d, inp.scene, &mut s, &prof.dusk) } else { None };
+    let dusk = if prof.dusk.enabled { dusk_guard(src, info, &base, inp.scene, &mut s, &prof.dusk) } else { None };
     // 5. Subject, background, sky: each tuned by the per-mask Auto, in that order, on the
     //    photo with everything before it applied.
     if let Some(rep) = adaptive.as_mut() {
@@ -396,7 +478,7 @@ pub fn plan(inp: &Inputs) -> Plan {
             }
         }
     }
-    let guard = if prof.guard.enabled { final_guard(src, info, d, &mut s, &prof.guard) } else { Vec::new() };
+    let guard = if prof.guard.enabled { final_guard(src, info, &base, &mut s, &prof.guard) } else { Vec::new() };
     Plan { settings: s, tone: a, tone_audit, scene, wb, repair, effects, detail, adaptive, finish, manual_wb, guard, noise_scale, wb_gate, dusk }
 }
 
@@ -464,6 +546,86 @@ fn final_guard(src: &Rgb32f, info: &SourceInfo, before: &DevelopSettings, s: &mu
     let measure = |t: &DevelopSettings| look(&crate::render(&proxy, info, t, &req).image.data);
     let orig = measure(before);
     let mut notes = Vec::new();
+    for m in s.masks.iter_mut().filter(|m| m.name.starts_with("Auto Repair · Dark")) {
+        if m.adjust.exposure > g.dark_repair_max {
+            notes.push(format!("dark areas +{:.2} → +{:.2} EV", m.adjust.exposure, g.dark_repair_max));
+            m.adjust.exposure = g.dark_repair_max;
+            m.adjust.shadows = m.adjust.shadows.min(30.0);
+        }
+    }
+    let tone = |t: &DevelopSettings| tone_colour(&crate::render(&proxy, info, t, &req).image.data);
+    let t0 = tone(before);
+    // the edit may not flatten the photo: shadow lifts and highlight pulls are taken back first
+    if g.contrast_floor > 0.0 && t0.l_std > 1e-6 {
+        let now = tone(s);
+        let floor = t0.l_std * g.contrast_floor;
+        if now.l_std < floor {
+            let base = s.clone();
+            let at = |k: f64| {
+                let mut t = base.clone();
+                if t.light.shadows > 0.0 {
+                    t.light.shadows = (base.light.shadows * (1.0 - k)).round();
+                }
+                if t.light.highlights < 0.0 {
+                    t.light.highlights = (base.light.highlights * (1.0 - 0.6 * k)).round();
+                }
+                t.light.contrast = (base.light.contrast + 12.0 * k).round();
+                for (m, b) in t.masks.iter_mut().zip(base.masks.iter()) {
+                    if m.name.starts_with("Auto Repair · Dark") {
+                        m.adjust.exposure = b.adjust.exposure * (1.0 - k);
+                        m.adjust.shadows = (b.adjust.shadows * (1.0 - k)).round();
+                    }
+                    // highlight pulls on a bright sky flatten it to grey just as surely
+                    if m.name.starts_with("Auto Repair · Blown") || m.name == SKY_NAME {
+                        if b.adjust.highlights < 0.0 {
+                            m.adjust.highlights = (b.adjust.highlights * (1.0 - 0.6 * k)).round();
+                        }
+                        if b.adjust.whites < 0.0 {
+                            m.adjust.whites = (b.adjust.whites * (1.0 - 0.6 * k)).round();
+                        }
+                        m.adjust.dehaze = (b.adjust.dehaze * (1.0 - k)).round();
+                        if b.adjust.exposure < 0.0 {
+                            m.adjust.exposure = b.adjust.exposure * (1.0 - k);
+                        }
+                    }
+                }
+                t
+            };
+            let k = crate::mask_auto::smallest_reaching(|k| tone(&at(k)).l_std >= floor);
+            let t = at(k);
+            notes.push(format!("contrast kept: × {:.2} → × {:.2} (shadow lifts × {:.2})", now.l_std / t0.l_std, tone(&t).l_std / t0.l_std, 1.0 - k));
+            *s = t;
+        }
+    }
+    // colour: vivid stays vivid, not neon
+    if g.chroma_p95_gain > 0.0 {
+        let now = tone(s);
+        let ok = |c: &ToneColour| (c.c_p95 <= t0.c_p95 * g.chroma_p95_gain || c.c_p95 <= 0.10) && c.c_mean <= t0.c_mean * g.chroma_mean_gain.max(1.0);
+        if !ok(&now) {
+            let base = s.clone();
+            let at = |k: f64| {
+                let mut t = base.clone();
+                t.color.vibrance = (base.color.vibrance.max(0.0) * (1.0 - k) + base.color.vibrance.min(0.0)).round();
+                t.color.saturation = (base.color.saturation.max(0.0) * (1.0 - k) + base.color.saturation.min(0.0)).round();
+                for (m, b) in t.masks.iter_mut().zip(base.masks.iter()) {
+                    if b.adjust.saturation > 0.0 {
+                        m.adjust.saturation = (b.adjust.saturation * (1.0 - k)).round();
+                    }
+                }
+                t
+            };
+            let k = crate::mask_auto::smallest_reaching(|k| ok(&tone(&at(k))));
+            let t = at(k);
+            notes.push(format!(
+                "colour held: vivid-end chroma × {:.2} → × {:.2} (vibrance {:+} → {:+})",
+                now.c_p95 / t0.c_p95.max(1e-6),
+                tone(&t).c_p95 / t0.c_p95.max(1e-6),
+                base.color.vibrance,
+                t.color.vibrance
+            ));
+            *s = t;
+        }
+    }
     let now = measure(s);
     let wl = orig.white_clip + g.white_clip;
     if now.white_clip > wl {
@@ -631,6 +793,114 @@ pub struct LookStats {
     pub chroma: f64,
     pub white_clip: f64,
     pub black_clip: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct ToneColour {
+    l_std: f64,
+    c_p95: f64,
+    c_mean: f64,
+}
+
+/// OKLab lightness spread and chroma distribution of a display render.
+fn tone_colour(img: &[[u8; 4]]) -> ToneColour {
+    fn lin(v: u8) -> f64 {
+        let x = v as f64 / 255.0;
+        if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+    }
+    let mut ls = Vec::with_capacity(img.len());
+    let mut cs = Vec::with_capacity(img.len());
+    for p in img {
+        let (r, g, b) = (lin(p[0]), lin(p[1]), lin(p[2]));
+        let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
+        let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
+        let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
+        let ll = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+        let a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+        let bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+        ls.push(ll);
+        cs.push((a * a + bb * bb).sqrt());
+    }
+    if ls.is_empty() {
+        return ToneColour::default();
+    }
+    let n = ls.len() as f64;
+    let mean = ls.iter().sum::<f64>() / n;
+    let l_std = (ls.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n).sqrt();
+    let c_mean = cs.iter().sum::<f64>() / n;
+    cs.sort_by(|a, b| a.total_cmp(b));
+    ToneColour { l_std, c_p95: cs[((cs.len() - 1) as f64 * 0.95) as usize], c_mean }
+}
+
+/// How much a file has already been sharpened: overshoot beside strong edges relative to the edge
+/// contrast itself, on a native-resolution window at the centre (phone JPEGs score high).
+fn edge_overshoot(src: &Rgb32f) -> f64 {
+    let side = 768.min(src.width).min(src.height);
+    if side < 64 {
+        return 0.0;
+    }
+    let (x0, y0) = ((src.width - side) / 2, (src.height - side) / 2);
+    let mut l = vec![0f32; side * side];
+    for y in 0..side {
+        for x in 0..side {
+            let c = src.data[(y0 + y) * src.width + x0 + x];
+            l[y * side + x] = (0.2627 * c[0] + 0.6780 * c[1] + 0.0593 * c[2]).max(0.0).powf(1.0 / 2.2);
+        }
+    }
+    let boxb = |v: &[f32], r: usize| -> Vec<f32> {
+        let n = side;
+        let mut tmp = vec![0f32; n * n];
+        let mut out = vec![0f32; n * n];
+        for y in 0..n {
+            for x in 0..n {
+                let (a, b) = (x.saturating_sub(r), (x + r).min(n - 1));
+                tmp[y * n + x] = v[y * n + a..=y * n + b].iter().sum::<f32>() / (b - a + 1) as f32;
+            }
+        }
+        for y in 0..n {
+            for x in 0..n {
+                let (a, b) = (y.saturating_sub(r), (y + r).min(n - 1));
+                out[y * n + x] = (a..=b).map(|yy| tmp[yy * n + x]).sum::<f32>() / (b - a + 1) as f32;
+            }
+        }
+        out
+    };
+    let s1 = boxb(&boxb(&l, 1), 1);
+    let s2 = boxb(&boxb(&l, 2), 2);
+    let n = side;
+    let mut g = vec![0f32; n * n];
+    for y in 1..n - 1 {
+        for x in 1..n - 1 {
+            let gx = s1[y * n + x + 1] - s1[y * n + x - 1];
+            let gy = s1[(y + 1) * n + x] - s1[(y - 1) * n + x];
+            g[y * n + x] = (gx * gx + gy * gy).sqrt();
+        }
+    }
+    let mut sorted = g.clone();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let thr = sorted[(sorted.len() as f64 * 0.97) as usize];
+    if thr <= 1e-4 {
+        return 0.0;
+    }
+    let strong: Vec<bool> = g.iter().map(|v| *v > thr).collect();
+    let (mut on, mut non, mut near, mut nnear) = (0f64, 0f64, 0f64, 0f64);
+    for y in 2..n - 2 {
+        for x in 2..n - 2 {
+            let i = y * n + x;
+            let d = (l[i] - s2[i]).abs() as f64;
+            if strong[i] {
+                on += d;
+                non += 1.0;
+            } else if (y - 2..=y + 2).any(|yy| (x - 2..=x + 2).any(|xx| strong[yy * n + xx])) {
+                near += d;
+                nnear += 1.0;
+            }
+        }
+    }
+    if non < 1.0 || nnear < 1.0 {
+        return 0.0;
+    }
+    (near / nnear) / (on / non)
 }
 
 fn look(img: &[[u8; 4]]) -> LookStats {
