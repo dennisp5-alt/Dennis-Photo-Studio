@@ -109,40 +109,20 @@ fn damaged(name: &str, src: &Rgb32f) -> Vec<(String, Rgb32f)> {
     ]
 }
 
+/// Smart Auto without Auto Repair and without the adaptive masks, from the production plan (the
+/// earlier replica here skipped Auto Effects and Auto Detail, which the app applies).
 fn smart_auto(src: &Rgb32f, info: &SourceInfo) -> DevelopSettings {
-    let base = DevelopSettings::default();
-    let wb = lightcraft_pipeline::auto::auto_wb_report_balanced(src, info);
-    let wb = WhiteBalance {
-        mode: WbMode::Auto,
-        temp: wb.temp,
-        tint: wb.tint,
-    };
-    let a = lightcraft_pipeline::auto::smart_auto_tone_report_balanced_with_wb(
+    lightcraft_pipeline::smart_auto::plan(&lightcraft_pipeline::smart_auto::Inputs {
         src,
+        detail_src: None,
         info,
-        &base,
-        Some(wb),
-    )
-    .final_tone;
-    let mut s = base;
-    s.light.exposure = a.exposure;
-    s.light.contrast = a.contrast;
-    s.light.highlights = a.highlights;
-    s.light.shadows = a.shadows;
-    s.light.whites = a.whites;
-    s.light.blacks = a.blacks;
-    s.color.vibrance = a.vibrance;
-    s.color.saturation = a.saturation;
-    s.curve.shadows = a.curve_shadows;
-    s.curve.darks = a.curve_darks;
-    s.curve.lights = a.curve_lights;
-    s.curve.highlights = a.curve_highlights;
-    s.wb = wb;
-    let scene = lightcraft_pipeline::scene_auto::evaluate(src, info, &s);
-    if s.effects.dehaze.abs() < 0.001 && scene.dehaze > 0.0 {
-        s.effects.dehaze = scene.dehaze;
-    }
-    s
+        current: &DevelopSettings::default(),
+        scene: None,
+        subject: None,
+        sky: None,
+        options: lightcraft_pipeline::smart_auto::Options { repair: false, adaptive: false, ..Default::default() },
+    })
+    .settings
 }
 
 fn side_by_side(panels: &[Rgba8]) -> image::RgbImage {

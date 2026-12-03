@@ -1,0 +1,73 @@
+{
+ "schema": 1,
+ "id": "g2-balanced-quiet",
+ "description": "G2 balanced with half texture, less clarity, lower whites cap",
+ "tone": {
+  "enhance": true
+ },
+ "finish": {
+  "enabled": true,
+  "low_key_median": 60.0,
+  "low_key_p95": 120.0,
+  "whites_trigger_p99": 226.0,
+  "whites_target_p99": 232.0,
+  "whites_cap": 25.0,
+  "whites_clip_allowance": 0.004,
+  "blacks_trigger_p02": 24.0,
+  "blacks_need_p05": 70.0,
+  "blacks_target_p02": 16.0,
+  "blacks_cap": -35.0,
+  "blacks_clip_allowance": 0.006,
+  "blacks_on_portraits": false,
+  "contrast_spread": 165.0,
+  "contrast_cap": 15.0,
+  "colour_gain": 1.08,
+  "colour_ceiling": 0.24,
+  "vibrance_step": 15.0,
+  "vibrance_step_portrait": 8.0,
+  "vibrance_cap": 30.0,
+  "portrait_cover": 0.25
+ },
+ "effects": {
+  "enabled": true,
+  "texture_scale": 0.5,
+  "clarity_scale": 0.6
+ },
+ "detail": {
+  "enabled": true,
+  "sharpen_scale": 1.0
+ },
+ "subject": {
+  "enabled": true,
+  "min_cover": 0.06,
+  "max_cover": 0.85,
+  "max_inside_sky": 0.5,
+  "object_exposure_min": -0.4,
+  "object_exposure_max": 0.8,
+  "object_texture_total": 10.0,
+  "object_clarity_total": 10.0,
+  "object_texture_max": 12.0,
+  "object_clarity_max": 10.0,
+  "person_clarity_total": 10.0,
+  "person_clarity_max": 6.0,
+  "person_saturation_max": 4.0,
+  "colourful_min": 0.12
+ },
+ "background": {
+  "enabled": true,
+  "max_subject_cover": 0.7,
+  "darken_limit": -0.35
+ },
+ "sky": {
+  "enabled": true,
+  "min_cover": 0.05,
+  "night_median": 70.0,
+  "blue_blueness": 8.0,
+  "pale_chroma": 0.22,
+  "blue_highlights": -15.0,
+  "pale_saturation": 10.0,
+  "grey_highlights": -25.0,
+  "grey_dehaze": 10.0,
+  "grey_clarity": 8.0
+ }
+}

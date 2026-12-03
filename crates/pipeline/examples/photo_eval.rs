@@ -1,6 +1,7 @@
 //! Local photographic QA tool. Source images stay on the evaluator's computer.
 //! Diagnostic import treats camera JPEGs as sRGB; the app's ICC-aware import is
-//! independently covered by its codec tests.
+//! independently covered by its codec tests. Since Luma Photography (Dec 2026) this runs the
+//! production Smart Auto plan; for production-faithful evaluation use `crates/luma-lab`.
 use std::{env,error::Error,fs,fs::File,io::Write};
 use lightcraft_develop::DevelopSettings;
 use lightcraft_raster::{Rgb32f,Rgba8};
@@ -30,23 +31,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
     let info=SourceInfo::default();
     let base=DevelopSettings::default();
-    let audit=lightcraft_pipeline::auto::smart_auto_tone_report_balanced(&src,&info,&base);
-    let t=audit.final_tone;
-     let mut adjusted=base.clone();
-    adjusted.light.exposure=t.exposure;
-    adjusted.light.contrast=t.contrast;
-    adjusted.light.highlights=t.highlights;
-    adjusted.light.shadows=t.shadows;
-    adjusted.light.whites=t.whites;
-    adjusted.light.blacks=t.blacks;
-    adjusted.color.vibrance=t.vibrance;
-    adjusted.color.saturation=t.saturation;
-    adjusted.curve.shadows=t.curve_shadows;
-    adjusted.curve.darks=t.curve_darks;
-    adjusted.curve.lights=t.curve_lights;
-    adjusted.curve.highlights=t.curve_highlights;
-    let scene=lightcraft_pipeline::scene_auto::evaluate(&src,&info,&adjusted);
-    if scene.dehaze>0.0 { adjusted.effects.dehaze=scene.dehaze; }
+    // The production one-tap plan (develop.auto's code), not the older tone routine alone: the
+    // global tone under the planned white balance, the finish, Auto Effects, Auto Detail and Auto
+    // Repair. No model outputs here (no subject/sky/scene): use crates/luma-lab for those and for
+    // the app's own decoder (ICC, orientation, 2560 px preview).
+    let plan=lightcraft_pipeline::smart_auto::plan(&lightcraft_pipeline::smart_auto::Inputs{
+        src:&src,detail_src:None,info:&info,current:&base,scene:None,subject:None,sky:None,
+        options:lightcraft_pipeline::smart_auto::Options::default()});
+    let audit=&plan.tone_audit;
+    let scene=&plan.scene;
+    let adjusted=plan.settings.clone();
     let req=RenderRequest::fit(1024,1024);
     let before=lightcraft_pipeline::render(&src,&info,&base,&req).image;
     let after=lightcraft_pipeline::render(&src,&info,&adjusted,&req).image;

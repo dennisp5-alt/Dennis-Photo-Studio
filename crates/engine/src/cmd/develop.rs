@@ -443,15 +443,19 @@ pub fn specs() -> Vec<CommandSpec> {
             })?;
             Ok(json!({"appliedSettings":proposed,"matchesPreview":true}))
         }),
-        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?, effects?, detail?, adaptive?: bool (each default true); scene?: {side: 128, labels: [side*side ADE20K class ids]} — the app's scene model labels over the uncropped oriented photo; subject?: {side, data, source: person|object|scene} — the app's Select Subject result; sky?: {side, data} — its Select Sky result. One tap: global tone and white balance, a measured finish (full tonal range, livelier colour), Auto Effects, Auto Detail, Auto Repair (blown highlights, dark areas, noisy shadows, blue shade, haze, backlit people) and the adaptive masks Smart Auto · Subject / Background / Sky, all in one undo step}", has_active, |s, p| {
+        cmd!("develop.auto", "Smart Auto", ["Photo"], Some("Shift+A"), "{repair?, effects?, detail?, adaptive?: bool (each default true); profile?: built-in id (lumaworks-0.6.33-beta.9, g2-correct, g2-balanced, g2-advanced) or a profile object (data only, validated); scene?: {side: 128, labels: [side*side ADE20K class ids]} — the app's scene model labels over the uncropped oriented photo; subject?: {side, data, source: person|object|scene} — the app's Select Subject result; sky?: {side, data} — its Select Sky result. One tap: global tone and white balance, a measured finish (full tonal range, livelier colour), Auto Effects, Auto Detail, Auto Repair (blown highlights, dark areas, noisy shadows, blue shade, haze, backlit people) and the adaptive masks Smart Auto · Subject / Background / Sky, all in one undo step}", has_active, |s, p| {
             let id=active(s,"develop.auto")?;
             let src=s.source_now(id,SourceLevel::Preview)
                 .map_err(|e|bad("develop.auto",e))?;
             let info=s.source_info(id);
             let d=s.develop_of(id).unwrap_or_default();
             let flag=|k:&str| p.get(k).and_then(Value::as_bool).unwrap_or(true);
+            // A tuning profile (data only: thresholds and strengths, validated and clamped to safe
+            // bounds), by built-in id or as a JSON object; the default is LumaWorks beta.9's.
+            let (profile,profile_notes)=profile_param(p).map_err(|e|bad("develop.auto",e))?;
             let options=lightcraft_pipeline::smart_auto::Options{
-                repair:flag("repair"),effects:flag("effects"),detail:flag("detail"),adaptive:flag("adaptive")};
+                repair:flag("repair"),effects:flag("effects"),detail:flag("detail"),adaptive:flag("adaptive"),
+                profile};
             // Auto Detail on native pixels when safe (fine noise vanishes in a preview).
             let full=if options.detail {
                 let is_standard=s.catalog.photo(id)
@@ -467,6 +471,7 @@ pub fn specs() -> Vec<CommandSpec> {
             Ok(json!({"tone":plan.tone,"toneAudit":plan.tone_audit,"scene":plan.scene,"whiteBalance":plan.wb,
                 "repair":plan.repair,"effects":plan.effects,"detail":plan.detail,
                 "adaptive":plan.adaptive,"finish":plan.finish,
+                "profile":{"id":options_profile_id(p),"notes":profile_notes},
                 "manualWbPreserved":plan.manual_wb,
                 "preservedWbMode":plan.manual_wb.then(||d.wb.mode.label())}))
         }),
@@ -1227,6 +1232,26 @@ pub fn specs() -> Vec<CommandSpec> {
             ok()
         }),
     ]
+}
+
+/// `profile`: a built-in id (`"g2-balanced"`) or a profile object (fields left out keep the
+/// baseline's values). Returns the profile and the bound corrections made to it.
+fn profile_param(p: &Value) -> std::result::Result<(lightcraft_pipeline::auto_profile::AutoProfile, Vec<String>), String> {
+    use lightcraft_pipeline::auto_profile::AutoProfile;
+    match p.get("profile") {
+        None | Some(Value::Null) => Ok((AutoProfile::default(), Vec::new())),
+        Some(Value::String(id)) => AutoProfile::builtin(id).map(|x| (x, Vec::new())).ok_or_else(|| format!("unknown profile {id}")),
+        Some(o @ Value::Object(_)) => AutoProfile::from_json(&o.to_string()),
+        Some(_) => Err("profile must be a built-in id or an object".into()),
+    }
+}
+
+fn options_profile_id(p: &Value) -> String {
+    match p.get("profile") {
+        Some(Value::String(id)) => id.clone(),
+        Some(Value::Object(o)) => o.get("id").and_then(Value::as_str).unwrap_or("custom").to_string(),
+        _ => lightcraft_pipeline::auto_profile::AutoProfile::default().id,
+    }
 }
 
 /// The app's Select Subject result sent with Smart Auto: `{"side", "data", "source"}`.

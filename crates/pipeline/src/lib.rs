@@ -38,6 +38,7 @@ pub mod lut;
 pub mod masks;
 pub mod mask_auto;
 pub mod defect_repair;
+pub mod auto_profile;
 pub mod smart_auto;
 pub mod optics;
 pub mod output;

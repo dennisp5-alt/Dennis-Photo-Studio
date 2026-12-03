@@ -18,6 +18,7 @@ use lightcraft_raster::Rgb32f;
 use serde::Serialize;
 
 use crate::SourceInfo;
+use crate::auto_profile::{AutoProfile, FinishProfile, SkyProfile, SubjectProfile};
 use crate::auto::{AutoDetail, AutoEffects, AutoToneAuditReport, AutoWbReport};
 use crate::defect_repair::{AutoRepairReport, SceneMap, auto_repair_with_scene, is_auto_repair};
 use crate::mask_auto::{MaskAutoReport, mask_auto};
@@ -58,11 +59,13 @@ pub struct Options {
     pub detail: bool,
     /// Subject / background / sky masks.
     pub adaptive: bool,
+    /// The tuning (thresholds, strengths, stage switches); the default is LumaWorks beta.9's.
+    pub profile: AutoProfile,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { repair: true, effects: true, detail: true, adaptive: true }
+        Options { repair: true, effects: true, detail: true, adaptive: true, profile: AutoProfile::default() }
     }
 }
 
@@ -172,11 +175,6 @@ fn coverage(seg: &SegMask) -> f64 {
     l.iter().map(|&x| 1.0 / (1.0 + (-x as f64).exp())).sum::<f64>() / l.len() as f64
 }
 
-fn negated(seg: &SegMask) -> Option<SegMask> {
-    let l = seg.logits()?;
-    let n: Vec<f32> = l.iter().map(|x| -x).collect();
-    Some(SegMask { rect: seg.rect, ..SegMask::from_logits(seg.side as usize, &n) })
-}
 
 fn region_mask(id: u32, name: &str, seg: SegMask) -> Mask {
     Mask {
@@ -198,15 +196,15 @@ fn region_mask(id: u32, name: &str, seg: SegMask) -> Mask {
 
 /// The subject Smart Auto treats: a person or a salient object covering a real part of the
 /// frame (not a speck in a landscape, not the whole frame).
-fn usable_subject(sel: &Selection) -> Result<f64, &'static str> {
+fn usable_subject(sel: &Selection, p: &SubjectProfile) -> Result<f64, &'static str> {
     if sel.source == SubjectSource::Scene {
         return Err("no subject, only scenery: no subject mask");
     }
     let c = coverage(&sel.seg);
-    if c < 0.06 {
+    if c < p.min_cover {
         return Err("subject too small to treat on its own");
     }
-    if c > 0.85 {
+    if c > p.max_cover {
         return Err("subject fills the frame: global edit only");
     }
     Ok(c)
@@ -214,6 +212,7 @@ fn usable_subject(sel: &Selection) -> Result<f64, &'static str> {
 
 pub fn plan(inp: &Inputs) -> Plan {
     let (src, info, d) = (inp.src, inp.info, inp.current);
+    let prof = &inp.options.profile;
     // 1. Global: white balance (a Custom/eyedropper one or a preset's is kept) and tone.
     let manual_wb = !matches!(d.wb.mode, WbMode::AsShot | WbMode::Auto);
     let wb = (!manual_wb).then(|| crate::auto::auto_wb_report_balanced(src, info));
@@ -242,26 +241,51 @@ pub fn plan(inp: &Inputs) -> Plan {
     if let Some(w) = planned_wb {
         s.wb = w;
     }
+    if !prof.tone.enhance {
+        // technical correction only: the planner's enhancement moves are left out
+        s.light.contrast = 0.0;
+        s.color.vibrance = 0.0;
+        s.color.saturation = 0.0;
+        s.curve.shadows = 0.0;
+        s.curve.darks = 0.0;
+        s.curve.lights = 0.0;
+        s.curve.highlights = 0.0;
+    }
     let scene = crate::scene_auto::evaluate(src, info, &s);
     if s.effects.dehaze.abs() < 0.001 && scene.dehaze > 0.0 {
         s.effects.dehaze = scene.dehaze;
     }
-    let portrait = inp.subject.as_ref().is_some_and(|x| x.source == SubjectSource::Person && coverage(&x.seg) > 0.25);
-    let finish = finish_look(src, info, &mut s, portrait);
+    let portrait = inp
+        .subject
+        .as_ref()
+        .is_some_and(|x| x.source == SubjectSource::Person && coverage(&x.seg) > prof.finish.portrait_cover);
+    let finish = if prof.finish.enabled {
+        finish_look(src, info, &mut s, portrait, &prof.finish)
+    } else {
+        let st = look(&crate::render(
+            &lightcraft_raster::resample::fit(src, 256, 256, lightcraft_raster::resample::Filter::Box),
+            info,
+            &s,
+            &crate::RenderRequest::fit(256, 256),
+        )
+        .image
+        .data);
+        FinishReport { before: st, after: st, notes: vec!["finish off in this profile"], ..Default::default() }
+    };
     // 2. Auto Effects and Auto Detail.
-    let effects = inp.options.effects.then(|| crate::auto::auto_effects(src, info));
+    let effects = (inp.options.effects && prof.effects.enabled).then(|| crate::auto::auto_effects(src, info));
     if let Some(e) = &effects {
-        s.effects.texture = e.texture;
-        s.effects.clarity = e.clarity;
+        s.effects.texture = (e.texture * prof.effects.texture_scale).round();
+        s.effects.clarity = (e.clarity * prof.effects.clarity_scale).round();
     }
-    let detail = inp.options.detail.then(|| crate::auto::auto_detail(inp.detail_src.unwrap_or(src), info));
+    let detail = (inp.options.detail && prof.detail.enabled).then(|| crate::auto::auto_detail(inp.detail_src.unwrap_or(src), info));
     if let Some(a) = &detail {
         s.detail.nr_luminance = a.nr_luminance;
         s.detail.nr_color = a.nr_color;
         s.detail.nr_detail = a.nr_detail;
         s.detail.nr_color_detail = a.nr_color_detail;
         s.detail.nr_color_smoothness = a.nr_color_smoothness;
-        s.detail.sharpen_amount = a.sharpen_amount;
+        s.detail.sharpen_amount = (a.sharpen_amount * prof.detail.sharpen_scale).round();
         s.detail.sharpen_radius = a.sharpen_radius;
         s.detail.sharpen_detail = a.sharpen_detail;
         s.detail.sharpen_masking = a.sharpen_masking;
@@ -274,9 +298,11 @@ pub fn plan(inp: &Inputs) -> Plan {
     }
     let mut subject_id = None;
     let mut subject_cov = 0.0;
-    if let (Some(rep), Some(sel)) = (adaptive.as_mut(), inp.subject.as_ref()) {
-        match usable_subject(sel).and_then(|c| match inp.sky.as_ref() {
-            Some(k) if share_inside(&sel.seg, k) > 0.5 => Err("the salient thing is part of the sky (a cloud): no subject mask"),
+    if let (Some(rep), Some(sel), true) = (adaptive.as_mut(), inp.subject.as_ref(), prof.subject.enabled) {
+        match usable_subject(sel, &prof.subject).and_then(|c| match inp.sky.as_ref() {
+            Some(k) if share_inside(&sel.seg, k) > prof.subject.max_inside_sky => {
+                Err("the salient thing is part of the sky (a cloud): no subject mask")
+            }
             _ => Ok(c),
         }) {
             Ok(c) => {
@@ -307,27 +333,28 @@ pub fn plan(inp: &Inputs) -> Plan {
         if let Some(id) = subject_id {
             let person = inp.subject.as_ref().is_some_and(|x| x.source == SubjectSource::Person);
             let (gt, gc) = (s.effects.texture, s.effects.clarity);
-            tune(src, info, &mut s, id, rep, |a, r| subject_finish(a, r, person, gt, gc));
+            tune(src, info, &mut s, id, rep, |a, r| subject_finish(a, r, person, gt, gc, &prof.subject));
             // The background: only when the subject is a part of the picture, not most of it.
-            if subject_cov <= 0.70
+            if prof.background.enabled
+                && subject_cov <= prof.background.max_subject_cover
                 && let Some(bg) = inp.subject.as_ref().and_then(|x| background(&x.seg, inp.sky.as_ref()))
             {
                 let id = s.next_mask_id();
                 s.masks.push(region_mask(id, BACKGROUND_NAME, bg));
                 // A background set back a little, never greyed or emptied of its colour.
                 tune(src, info, &mut s, id, rep, |mut a, _| {
-                    a.exposure = a.exposure.max(-0.35);
+                    a.exposure = a.exposure.max(prof.background.darken_limit);
                     a.saturation = a.saturation.max(0.0);
                     a
                 });
             }
         }
-        if let Some(sky) = inp.sky.as_ref() {
+        if let (Some(sky), true) = (inp.sky.as_ref(), prof.sky.enabled) {
             let c = coverage(sky);
-            if c >= 0.05 {
+            if c >= prof.sky.min_cover {
                 let id = s.next_mask_id();
                 s.masks.push(region_mask(id, SKY_NAME, sky.clone()));
-                tune(src, info, &mut s, id, rep, sky_finish);
+                tune(src, info, &mut s, id, rep, |a, r| sky_finish(a, r, &prof.sky));
             } else {
                 rep.kept.push("sky too small to treat on its own");
             }
@@ -349,21 +376,22 @@ fn subject_finish(
     person: bool,
     global_texture: f64,
     global_clarity: f64,
+    p: &SubjectProfile,
 ) -> LocalAdjustments {
-    if r.chroma < 0.12 {
+    if r.chroma < p.colourful_min {
         a.saturation = a.saturation.min(0.0); // a white bird, a grey koala: no colour to add
     }
     if person {
         a.exposure = a.exposure.min(0.0);
         a.shadows = a.shadows.min(0.0);
         // presence without grit: up to clarity 10 in all with the global Auto Effects
-        a.clarity = a.clarity.max((10.0 - global_clarity).clamp(0.0, 6.0));
-        a.saturation = a.saturation.min(4.0);
+        a.clarity = a.clarity.max((p.person_clarity_total - global_clarity).clamp(0.0, p.person_clarity_max));
+        a.saturation = a.saturation.min(p.person_saturation_max);
     } else {
-        a.exposure = a.exposure.clamp(-0.4, 0.8);
-        // texture / clarity topped up to ~18 in all with Auto Effects, never stacked past it
-        a.texture = a.texture.max((18.0 - global_texture).clamp(0.0, 12.0));
-        a.clarity = a.clarity.max((18.0 - global_clarity).clamp(0.0, 10.0));
+        a.exposure = a.exposure.clamp(p.object_exposure_min, p.object_exposure_max);
+        // texture / clarity topped up to a total with Auto Effects, never stacked past it
+        a.texture = a.texture.max((p.object_texture_total - global_texture).clamp(0.0, p.object_texture_max));
+        a.clarity = a.clarity.max((p.object_clarity_total - global_clarity).clamp(0.0, p.object_clarity_max));
     }
     a
 }
@@ -495,14 +523,14 @@ fn look(img: &[[u8; 4]]) -> LookStats {
 /// as its target, measured on renders, and never into new clipping. A photo already at its
 /// targets (most finished edits) is not touched; night, low-key and black-and-white photos
 /// keep their look.
-fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrait: bool) -> FinishReport {
+fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrait: bool, fp: &FinishProfile) -> FinishReport {
     const SIDE: usize = 256;
     let proxy = lightcraft_raster::resample::fit(src, SIDE, SIDE, lightcraft_raster::resample::Filter::Box);
     let req = crate::RenderRequest::fit(SIDE, SIDE);
     let measure = |t: &DevelopSettings| look(&crate::render(&proxy, info, t, &req).image.data);
     let before = look(&crate::render(&proxy, info, s, &req).image.data);
     let mut rep = FinishReport { before, after: before, ..Default::default() };
-    let low_key = before.p50 < 60.0 || before.p95 < 120.0;
+    let low_key = before.p50 < fp.low_key_median || before.p95 < fp.low_key_p95;
     let mono = before.chroma < 0.03;
     if low_key {
         rep.notes.push("night or low-key: look kept");
@@ -511,16 +539,16 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrai
     let base_clip_w = before.white_clip;
     let base_clip_b = before.black_clip;
     // Whites: the brightest real tones near white (p99 to ~238), no more than 0.4 % newly clipped.
-    if before.p99 < 226.0 {
+    if before.p99 < fp.whites_trigger_p99 {
         let w0 = s.light.whites;
-        let room = (40.0 - w0).max(0.0);
+        let room = (fp.whites_cap - w0).max(0.0);
         let at = |k: f64| {
             let mut t = s.clone();
             t.light.whites = (w0 + room * k).round();
             t
         };
-        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).p99 >= 232.0);
-        let k = k * crate::mask_auto::largest_passing(|x| measure(&at(k * x)).white_clip <= base_clip_w + 0.004);
+        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).p99 >= fp.whites_target_p99);
+        let k = k * crate::mask_auto::largest_passing(|x| measure(&at(k * x)).white_clip <= base_clip_w + fp.whites_clip_allowance);
         let t = at(k);
         if t.light.whites != w0 {
             rep.whites = t.light.whites - w0;
@@ -532,16 +560,16 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrai
     let now = measure(s);
     // Not on a portrait: dark hair and clothes lose their detail long before they read as
     // "deep blacks".
-    if !portrait && now.p02 > 24.0 && now.p05 < 70.0 {
+    if (fp.blacks_on_portraits || !portrait) && now.p02 > fp.blacks_trigger_p02 && now.p05 < fp.blacks_need_p05 {
         let b0 = s.light.blacks;
-        let room = (b0 + 35.0).max(0.0);
+        let room = (b0 - fp.blacks_cap).max(0.0);
         let at = |k: f64| {
             let mut t = s.clone();
             t.light.blacks = (b0 - room * k).round();
             t
         };
-        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).p02 <= 16.0);
-        let k = k * crate::mask_auto::largest_passing(|x| measure(&at(k * x)).black_clip <= base_clip_b + 0.006);
+        let k = crate::mask_auto::smallest_reaching(|k| measure(&at(k)).p02 <= fp.blacks_target_p02);
+        let k = k * crate::mask_auto::largest_passing(|x| measure(&at(k * x)).black_clip <= base_clip_b + fp.blacks_clip_allowance);
         let t = at(k);
         if t.light.blacks != b0 {
             rep.blacks = t.light.blacks - b0;
@@ -551,9 +579,9 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrai
     }
     // Contrast: a midtone spread an edited photo has (p05..p95 at least 175 levels).
     let now = measure(s);
-    if now.p95 - now.p05 < 165.0 {
+    if now.p95 - now.p05 < fp.contrast_spread {
         let c0 = s.light.contrast;
-        let room = (15.0 - c0).max(0.0);
+        let room = (fp.contrast_cap - c0).max(0.0);
         let at = |k: f64| {
             let mut t = s.clone();
             t.light.contrast = (c0 + room * k).round();
@@ -561,7 +589,7 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrai
         };
         let k = crate::mask_auto::smallest_reaching(|k| {
             let m = measure(&at(k));
-            m.p95 - m.p05 >= 165.0
+            m.p95 - m.p05 >= fp.contrast_spread
         });
         let k = k * crate::mask_auto::largest_passing(|x| {
             let m = measure(&at(k * x));
@@ -578,11 +606,11 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrai
     let now = measure(s);
     // About +10 % more colour (richer, still natural: a muted scene stays a muted scene), at
     // most +15 vibrance and 30 in all; an already colourful photo is left as it is.
-    let goal = now.chroma * 1.10;
-    if !mono && now.chroma < 0.24 {
+    let goal = now.chroma * fp.colour_gain;
+    if !mono && now.chroma < fp.colour_ceiling {
         let v0 = s.color.vibrance;
         // portraits: less (vibrance warms brown hair toward orange)
-        let room = (30.0 - v0).clamp(0.0, if portrait { 8.0 } else { 15.0 });
+        let room = (fp.vibrance_cap - v0).clamp(0.0, if portrait { fp.vibrance_step_portrait } else { fp.vibrance_step });
         let at = |k: f64| {
             let mut t = s.clone();
             t.color.vibrance = (v0 + room * k).round();
@@ -602,27 +630,27 @@ fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrai
 
 /// The sky, as Lightroom's adaptive sky presets treat it: a blue sky deeper and richer, a
 /// grey or stormy one with its cloud detail brought out; sunset and night skies keep theirs.
-fn sky_finish(mut a: LocalAdjustments, r: &crate::mask_auto::RegionStats) -> LocalAdjustments {
-    if r.median < 70.0 {
+fn sky_finish(mut a: LocalAdjustments, r: &crate::mask_auto::RegionStats, p: &SkyProfile) -> LocalAdjustments {
+    if r.median < p.night_median {
         return LocalAdjustments::default(); // night or a dark storm: its mood (no mask)
     }
     let warm = r.blueness < -6.0 && r.chroma > 0.10;
     if warm {
         return a; // sunset / golden hour
     }
-    if r.blueness > 8.0 {
+    if r.blueness > p.blue_blueness {
         // a pale or washed blue gets colour back; a deep blue sky only keeps its clouds
-        a.highlights = a.highlights.min(-15.0);
-        if r.chroma < 0.22 {
-            a.saturation = a.saturation.max(10.0);
+        a.highlights = a.highlights.min(p.blue_highlights);
+        if r.chroma < p.pale_chroma {
+            a.saturation = a.saturation.max(p.pale_saturation);
         } else {
             a.saturation = a.saturation.min(0.0);
         }
         a.dehaze = a.dehaze.min(0.0);
     } else {
-        a.highlights = a.highlights.min(-25.0);
-        a.dehaze = a.dehaze.max(10.0);
-        a.clarity = a.clarity.max(8.0);
+        a.highlights = a.highlights.min(p.grey_highlights);
+        a.dehaze = a.dehaze.max(p.grey_dehaze);
+        a.clarity = a.clarity.max(p.grey_clarity);
     }
     a
 }

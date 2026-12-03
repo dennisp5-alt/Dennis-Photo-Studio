@@ -1318,3 +1318,21 @@ fn undo_and_redo_show_the_photo_they_change() {
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(s.selection, before, "a step over several photos keeps the selection");
 }
+
+#[test]
+fn smart_auto_takes_a_tuning_profile_by_id_or_as_data() {
+    let mut s=demo();
+    // technical correction only: no texture/clarity, no adaptive masks
+    let r=s.execute("develop.auto",&json!({"profile":"g2-correct"})).unwrap();
+    assert_eq!(r["profile"]["id"],"g2-correct");
+    let d=active_dev(&s);
+    assert_eq!((d.effects.texture,d.effects.clarity),(0.0,0.0));
+    assert_eq!((d.light.contrast,d.color.vibrance,d.color.saturation),(0.0,0.0,0.0));
+    assert!(!d.masks.iter().any(|m|m.name.starts_with("Smart Auto · ")));
+    // a profile object: data only, clamped to safe bounds and reported
+    let r=s.execute("develop.auto",&json!({"profile":{"schema":1,"id":"trial","finish":{"vibrance_cap":999}}})).unwrap();
+    assert_eq!(r["profile"]["id"],"trial");
+    assert_eq!(r["profile"]["notes"].as_array().unwrap().len(),1);
+    assert!(s.execute("develop.auto",&json!({"profile":"no-such-profile"})).is_err());
+    assert!(s.execute("develop.auto",&json!({"profile":{"schema":1,"id":"x","script":"anything"}})).is_err());
+}

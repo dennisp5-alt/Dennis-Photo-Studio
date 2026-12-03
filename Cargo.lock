@@ -2445,6 +2445,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "luma-lab"
+version = "0.4.0"
+dependencies = [
+ "image",
+ "lightcraft-color",
+ "lightcraft-develop",
+ "lightcraft-engine",
+ "lightcraft-pipeline",
+ "lightcraft-raster",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "malloc_buf"
 version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
