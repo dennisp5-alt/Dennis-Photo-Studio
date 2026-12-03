@@ -203,7 +203,7 @@ fun PreferencesPage(vm: AppViewModel, onBack: () -> Unit) {
         gpu?.let { on ->
             PageGroup {
                 PageHeading("Rendering")
-                PageSwitch("Render with the GPU", "Faster where the phone's graphics driver can run LumaWorks' rendering engine. Turn it off if photos look wrong.", on) { v ->
+                PageSwitch("Render with the GPU", "Faster where the phone's graphics driver can run Luma Photography' rendering engine. Turn it off if photos look wrong.", on) { v ->
                     gpu = v
                     vm.setGpu(v)
                 }
@@ -229,7 +229,7 @@ private fun ImportOptionsPage(vm: AppViewModel, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         DrawerPage("Photo import options", onBack) {
             PageGroup {
-                PageRow("Raw defaults", if (rawPreset == null) "LumaWorks default" else presetName ?: "Preset") { sheet = "raw" }
+                PageRow("Raw defaults", if (rawPreset == null) "Luma Photography default" else presetName ?: "Preset") { sheet = "raw" }
                 PageRow("Add copyright", copyright.ifBlank { "Off" }) { editingCopyright = true }
             }
             Text(
@@ -246,7 +246,7 @@ private fun ImportOptionsPage(vm: AppViewModel, onBack: () -> Unit) {
                 if (which == "raw") {
                     // the reference's sheet: its default or a preset (ticked), then Choose preset
                     Spacer(Modifier.height(10.dp))
-                    OptionRow("LumaWorks default", selected = rawPreset == null) {
+                    OptionRow("Luma Photography default", selected = rawPreset == null) {
                         sheet = null
                         vm.changeImportDefaults(JSONObject().put("rawPreset", "default"))
                     }
@@ -318,7 +318,7 @@ fun StoragePage(vm: AppViewModel, onBack: () -> Unit) {
                 Text("Details", color = pageText, fontFamily = Inter, fontSize = 15.sp)
             }
             if (details && s != null) {
-                DetailRow(Lc.highlight, "LumaWorks library (${s.photos} photos)", gb(s.libraryBytes))
+                DetailRow(Lc.highlight, "Luma Photography library (${s.photos} photos)", gb(s.libraryBytes))
                 DetailRow(Lc.textDim, "Everything else", gb((s.deviceTotal - s.deviceFree - s.libraryBytes).coerceAtLeast(0L)))
                 DetailRow(Lc.divider, "Free", gb(s.deviceFree))
                 Spacer(Modifier.height(12.dp))
@@ -348,7 +348,7 @@ fun AboutPage(vm: AppViewModel, onBack: () -> Unit) {
     var text by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { text = vm.about() }
     val uri = LocalUriHandler.current
-    DrawerPage("About LumaWorks", onBack) {
+    DrawerPage("About Luma Photography", onBack) {
         Column(Modifier.padding(horizontal = 28.7.dp).widthIn(max = 468.dp).fillMaxWidth()) {
             Spacer(Modifier.height(23.8.dp))
             Row(Modifier.fillMaxWidth()) {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Luma Photography (Generation 2) launcher mark: a six-blade aperture in golden-hour light,
+     distinct from LumaWorks' teal lens so both apps are easy to tell apart side by side. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#F3C77A" android:strokeWidth="3"
+        android:pathData="M54,22 A32,32 0,1 1,53.9 22 Z"/>
+    <path android:fillColor="#F6B35E" android:pathData="M54,26 L72,36 L60,47 L54,40 Z"/>
+    <path android:fillColor="#F2915A" android:pathData="M72,36 L72,58 L58,54 L60,47 Z"/>
+    <path android:fillColor="#E9705C" android:pathData="M72,58 L54,68 L50,54 L58,54 Z"/>
+    <path android:fillColor="#C9566A" android:pathData="M54,68 L36,58 L48,47 L50,54 Z"/>
+    <path android:fillColor="#9E4C78" android:pathData="M36,58 L36,36 L50,40 L48,47 Z"/>
+    <path android:fillColor="#F8D58F" android:pathData="M36,36 L54,26 L54,40 L50,40 Z"/>
+    <path android:fillColor="#1A0F1E" android:pathData="M54,40 L60,47 L58,54 L50,54 L48,47 L50,40 Z"/>
+    <path android:fillColor="#FFE7B0" android:pathData="M54,44.5 A3.5,3.5 0,1 1,53.9 44.5 Z"/>
+</vector>

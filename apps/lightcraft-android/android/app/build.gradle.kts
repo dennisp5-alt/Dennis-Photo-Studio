@@ -146,7 +146,7 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.dennis.lumaworks.autofix.v0632"
+        applicationId = "com.dennis.lumaphotography"
         minSdk = minApi
         targetSdk = 36
         versionCode = appVersionCode

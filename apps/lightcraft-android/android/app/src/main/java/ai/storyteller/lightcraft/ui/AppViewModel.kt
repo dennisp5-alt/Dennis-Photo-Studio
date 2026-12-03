@@ -356,7 +356,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     val wbModes: List<Choice> = runCatching { whiteBalanceModes() }.getOrDefault(emptyList())
 
-    private val prefs = app.getSharedPreferences("library", Application.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences("luma_photography_library", Application.MODE_PRIVATE)
 
     /** What the grid shows (the title's menu). */
     var view by mutableStateOf(LibraryView.ALL)
@@ -1176,7 +1176,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val added = report.imported.firstOrNull()
             val id = added ?: report.existing.firstOrNull()
             if (id == null) {
-                say("Can't open ${p.name}: ${report.failed.firstOrNull() ?: "LumaWorks can't read it"}")
+                say("Can't open ${p.name}: ${report.failed.firstOrNull() ?: "Luma Photography can't read it"}")
                 return@launch
             }
             refreshPhotos()
@@ -1806,7 +1806,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val gpu = runCatching { JSONObject(e.command { execute("app.gpu", "") }) }.getOrNull()
         val memory = runCatching { JSONObject(e.command { execute("library.memory", "") }) }.getOrNull()
         return buildString {
-            appendLine("LumaWorks ${engineVersion()} — offline photo editor with a local Rust imaging engine.")
+            appendLine("Luma Photography ${engineVersion()} — offline photo editor with a local Rust imaging engine.")
             appendLine()
             if (gpu != null) {
                 val adapter = gpu.optString("adapter").takeIf { it.isNotBlank() && it != "null" }
