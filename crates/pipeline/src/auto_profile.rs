@@ -30,6 +30,8 @@ pub struct AutoProfile {
     pub guard: GuardProfile,
     pub wb: WbProfile,
     pub dusk: DuskProfile,
+    /// Round 6: night and low-key photos keep their darkness.
+    pub night: NightProfile,
 }
 
 /// The global tone and white balance (the established Smart Auto tone planner).
@@ -172,6 +174,10 @@ pub struct GuardProfile {
     pub chroma_mean_gain: f64,
     /// Round 5: the Dark-areas repair's exposure limit in every scene (EV).
     pub dark_repair_max: f64,
+    /// Round 6: a Dehaze that Smart Auto itself set is recognised on the next tap (it would set the
+    /// same amount on the photo without it) and planned afresh, so it neither compounds nor stays
+    /// at full strength on Gentle.
+    pub own_dehaze: bool,
 }
 
 /// White balance confidence (round 4): the planned white balance checked against independent
@@ -203,6 +209,25 @@ pub struct DuskProfile {
     pub dark_repair_max: f64,
 }
 
+/// Night and low-key (round 6): a frame that is mostly dark (the moon, a campfire, a white bird on
+/// black water) or has a night sky keeps its darkness — the planned brightening, the Dark-areas
+/// repair and the subject's own brightening are limited. Measured on the photo as it came in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NightProfile {
+    pub enabled: bool,
+    /// Low-key: the frame's median (display levels) at or below this.
+    pub low_key_median: f64,
+    /// Night sky: the scene map's sky covers at least this share of the frame …
+    pub sky_min_cover: f64,
+    /// … and its median (display levels) is at or below this (dusk starts above it).
+    pub sky_max_median: f64,
+    /// Exposure the plan may add (EV), the Dark-areas repair's exposure limit, and the subject
+    /// mask's brightening limit.
+    pub max_exposure: f64,
+    pub dark_repair_max: f64,
+    pub subject_max_exposure: f64,
+}
 /// The sky.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -316,6 +341,7 @@ impl Default for GuardProfile {
             chroma_p95_gain: 0.0,
             chroma_mean_gain: 0.0,
             dark_repair_max: 2.0,
+            own_dehaze: false,
         }
     }
 }
@@ -334,6 +360,19 @@ impl Default for DuskProfile {
             ground_max_median: 75.0,
             max_exposure: 0.6,
             dark_repair_max: 0.5,
+        }
+    }
+}
+impl Default for NightProfile {
+    fn default() -> Self {
+        NightProfile {
+            enabled: false,
+            low_key_median: 20.0,
+            sky_min_cover: 0.12,
+            sky_max_median: 40.0,
+            max_exposure: 0.3,
+            dark_repair_max: 0.3,
+            subject_max_exposure: 0.3,
         }
     }
 }
@@ -375,6 +414,14 @@ fn round4(p: &mut AutoProfile) {
     p.detail.sharpened_overshoot = 0.62;
 }
 
+/// Round 6 (review of alpha.3, 12 Dec 2026): night and low-key photos keep their darkness (the moon
+/// was given +1.3 EV, the night driveway +1.0 EV and a lilac sky), and Smart Auto's own Dehaze no
+/// longer counts as the person's on the next tap.
+fn round6(p: &mut AutoProfile) {
+    p.night.enabled = true;
+    p.guard.own_dehaze = true;
+}
+
 impl AutoProfile {
     /// LumaWorks 0.6.33-beta.9's Smart Auto, unchanged: the comparison baseline.
     pub fn lumaworks_beta9() -> Self {
@@ -392,6 +439,7 @@ impl AutoProfile {
             guard: GuardProfile::default(),
             wb: WbProfile::default(),
             dusk: DuskProfile::default(),
+            night: NightProfile::default(),
         }
     }
 
@@ -413,6 +461,7 @@ impl AutoProfile {
         p.sky.grey_clarity = 0.0;
         p.guard.enabled = true;
         round4(&mut p);
+        round6(&mut p);
         p
     }
 
@@ -434,6 +483,7 @@ impl AutoProfile {
         p.effects.noise_min_scale = 0.4;
         p.guard.enabled = true;
         round4(&mut p);
+        round6(&mut p);
         p
     }
 
@@ -461,6 +511,7 @@ impl AutoProfile {
         p.guard.enabled = true;
         p.guard.white_clip = 0.005;
         round4(&mut p);
+        round6(&mut p);
         p
     }
 
@@ -509,6 +560,7 @@ impl AutoProfile {
         let g = &mut self.guard;
         let w = &mut self.wb;
         let dk = &mut self.dusk;
+        let nt = &mut self.night;
         let bounds: Vec<Bound> = vec![
             ("finish.low_key_median", &mut f.low_key_median, 20.0, 120.0),
             ("finish.low_key_p95", &mut f.low_key_p95, 60.0, 200.0),
@@ -542,6 +594,12 @@ impl AutoProfile {
             ("dusk.ground_max_median", &mut dk.ground_max_median, 0.0, 255.0),
             ("dusk.max_exposure", &mut dk.max_exposure, 0.0, 2.0),
             ("dusk.dark_repair_max", &mut dk.dark_repair_max, 0.0, 2.0),
+            ("night.low_key_median", &mut nt.low_key_median, 0.0, 80.0),
+            ("night.sky_min_cover", &mut nt.sky_min_cover, 0.0, 1.0),
+            ("night.sky_max_median", &mut nt.sky_max_median, 0.0, 120.0),
+            ("night.max_exposure", &mut nt.max_exposure, 0.0, 2.0),
+            ("night.dark_repair_max", &mut nt.dark_repair_max, 0.0, 2.0),
+            ("night.subject_max_exposure", &mut nt.subject_max_exposure, 0.0, 1.5),
             ("sky.storm_spread", &mut k.storm_spread, 0.0, 255.0),
             ("sky.pale_saturation_max", &mut k.pale_saturation_max, 0.0, 100.0),
             ("guard.contrast_floor", &mut g.contrast_floor, 0.0, 1.0),

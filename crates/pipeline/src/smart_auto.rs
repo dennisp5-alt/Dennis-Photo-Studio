@@ -61,11 +61,14 @@ pub struct Options {
     pub adaptive: bool,
     /// The tuning (thresholds, strengths, stage switches); the default is LumaWorks beta.9's.
     pub profile: AutoProfile,
+    /// Auto strength (0 = none, 1 = as planned, up to 1.5): applied inside the plan, before the
+    /// final inspection, so the profile's limits hold at every strength.
+    pub strength: f64,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { repair: true, effects: true, detail: true, adaptive: true, profile: AutoProfile::default() }
+        Options { repair: true, effects: true, detail: true, adaptive: true, profile: AutoProfile::default(), strength: 1.0 }
     }
 }
 
@@ -118,6 +121,11 @@ pub struct Plan {
     pub wb_gate: Vec<String>,
     /// Dusk guard (round 4).
     pub dusk: Option<String>,
+    /// Night / low-key guard (round 6).
+    pub night: Option<String>,
+    /// The Dehaze in the plan is Smart Auto's own (set fresh, or recognised as set by an earlier
+    /// tap): `apply` writes it even when the edit already has one (round 6).
+    pub dehaze_owned: bool,
 }
 
 /// The photo as Smart Auto found it, with Smart Auto's own earlier work taken out: what every
@@ -145,53 +153,61 @@ pub fn reference(d: &DevelopSettings) -> DevelopSettings {
     r
 }
 
-impl Plan {
-    /// Auto strength: Smart Auto's global moves scaled from the reference (0 = none, 1 = as
-    /// planned, up to 1.5) and its own masks' adjustments scaled with them.
-    pub fn scale(&mut self, k: f64, reference: &DevelopSettings, info: &SourceInfo) {
-        let k = k.clamp(0.0, 1.5);
-        if (k - 1.0).abs() < 1e-9 {
-            return;
-        }
-        let r = reference;
-        let s = &mut self.settings;
-        let lerp = |a: f64, b: f64| a + (b - a) * k;
-        s.light.exposure = lerp(r.light.exposure, s.light.exposure);
-        for (v, b) in [
-            (&mut s.light.contrast, r.light.contrast),
-            (&mut s.light.highlights, r.light.highlights),
-            (&mut s.light.shadows, r.light.shadows),
-            (&mut s.light.whites, r.light.whites),
-            (&mut s.light.blacks, r.light.blacks),
-            (&mut s.color.vibrance, r.color.vibrance),
-            (&mut s.color.saturation, r.color.saturation),
-            (&mut s.curve.shadows, r.curve.shadows),
-            (&mut s.curve.darks, r.curve.darks),
-            (&mut s.curve.lights, r.curve.lights),
-            (&mut s.curve.highlights, r.curve.highlights),
-            (&mut s.effects.texture, r.effects.texture),
-            (&mut s.effects.clarity, r.effects.clarity),
+/// Auto strength: Smart Auto's global moves scaled from the reference (0 = none, 1 = as planned,
+/// up to 1.5) and its own masks' adjustments scaled with them. A Dehaze the plan added scales too;
+/// one the person set (equal in `s` and the reference) is left as it is.
+pub fn scale_settings(s: &mut DevelopSettings, k: f64, reference: &DevelopSettings, info: &SourceInfo, wb_planned: bool) {
+    let k = k.clamp(0.0, 1.5);
+    if (k - 1.0).abs() < 1e-9 {
+        return;
+    }
+    let r = reference;
+    let lerp = |a: f64, b: f64| a + (b - a) * k;
+    s.light.exposure = lerp(r.light.exposure, s.light.exposure);
+    for (v, b) in [
+        (&mut s.light.contrast, r.light.contrast),
+        (&mut s.light.highlights, r.light.highlights),
+        (&mut s.light.shadows, r.light.shadows),
+        (&mut s.light.whites, r.light.whites),
+        (&mut s.light.blacks, r.light.blacks),
+        (&mut s.color.vibrance, r.color.vibrance),
+        (&mut s.color.saturation, r.color.saturation),
+        (&mut s.curve.shadows, r.curve.shadows),
+        (&mut s.curve.darks, r.curve.darks),
+        (&mut s.curve.lights, r.curve.lights),
+        (&mut s.curve.highlights, r.curve.highlights),
+        (&mut s.effects.texture, r.effects.texture),
+        (&mut s.effects.clarity, r.effects.clarity),
+        (&mut s.effects.dehaze, r.effects.dehaze),
+    ] {
+        *v = (b + (*v - b) * k).round();
+    }
+    if wb_planned {
+        let (t0, ti0) = if r.wb.mode == WbMode::AsShot { (info.as_shot_temp, info.as_shot_tint) } else { (r.wb.temp, r.wb.tint) };
+        let shot_m = 1e6 / t0.max(1000.0);
+        let m = 1e6 / s.wb.temp.max(1000.0);
+        s.wb.temp = (1e6 / (shot_m + (m - shot_m) * k)).round();
+        s.wb.tint = (ti0 + (s.wb.tint - ti0) * k).round();
+    }
+    s.detail.sharpen_amount = (s.detail.sharpen_amount * k.min(1.0)).round();
+    for m in s.masks.iter_mut().filter(|m| is_auto_repair(m) || is_smart_auto_mask(m)) {
+        let a = &mut m.adjust;
+        for v in [
+            &mut a.temp, &mut a.tint, &mut a.contrast, &mut a.highlights, &mut a.shadows, &mut a.whites,
+            &mut a.blacks, &mut a.texture, &mut a.clarity, &mut a.dehaze, &mut a.saturation,
         ] {
-            *v = (b + (*v - b) * k).round();
+            *v = (*v * k).round();
         }
-        if self.wb.is_some() {
-            let (t0, ti0) = if r.wb.mode == WbMode::AsShot { (info.as_shot_temp, info.as_shot_tint) } else { (r.wb.temp, r.wb.tint) };
-            let shot_m = 1e6 / t0.max(1000.0);
-            let m = 1e6 / s.wb.temp.max(1000.0);
-            s.wb.temp = (1e6 / (shot_m + (m - shot_m) * k)).round();
-            s.wb.tint = (ti0 + (s.wb.tint - ti0) * k).round();
-        }
-        s.detail.sharpen_amount = (s.detail.sharpen_amount * k.min(1.0)).round();
-        for m in s.masks.iter_mut().filter(|m| is_auto_repair(m) || is_smart_auto_mask(m)) {
-            let a = &mut m.adjust;
-            for v in [
-                &mut a.temp, &mut a.tint, &mut a.contrast, &mut a.highlights, &mut a.shadows, &mut a.whites,
-                &mut a.blacks, &mut a.texture, &mut a.clarity, &mut a.dehaze, &mut a.saturation,
-            ] {
-                *v = (*v * k).round();
-            }
-            a.exposure *= k;
-        }
+        a.exposure *= k;
+    }
+}
+
+impl Plan {
+    /// Auto strength applied to a finished plan, after its inspection. The app passes
+    /// `Options::strength` instead, so the inspection sees the scaled edit; kept for comparisons.
+    pub fn scale(&mut self, k: f64, reference: &DevelopSettings, info: &SourceInfo) {
+        let wb = self.wb.is_some();
+        scale_settings(&mut self.settings, k, reference, info, wb);
     }
 
     /// Write Smart Auto's part of the edit into `d` (the edit may have moved on in between:
@@ -218,7 +234,9 @@ impl Plan {
         if self.detail.is_some() {
             d.detail = p.detail.clone();
         }
-        if d.effects.dehaze.abs() < 0.001 && p.effects.dehaze > 0.0 {
+        if self.dehaze_owned {
+            d.effects.dehaze = p.effects.dehaze;
+        } else if d.effects.dehaze.abs() < 0.001 && p.effects.dehaze > 0.0 {
             d.effects.dehaze = p.effects.dehaze;
         }
         if self.wb.is_some() {
@@ -315,35 +333,31 @@ pub fn plan(inp: &Inputs) -> Plan {
     });
     // Everything below starts from the photo without Smart Auto's earlier work, so a second tap
     // plans the same edit instead of building on the first.
-    let base = reference(d);
-    let tone_audit = crate::auto::smart_auto_tone_report_balanced_with_wb(src, info, &base, planned_wb);
+    let mut base = reference(d);
+    // Round 6: a Dehaze is Smart Auto's own when Smart Auto would set that same amount (at one of
+    // the app's strengths) on the photo without it; it is then planned afresh like the rest.
+    let mut dehaze_owned = false;
+    if prof.guard.own_dehaze {
+        if base.effects.dehaze.abs() < 0.001 {
+            dehaze_owned = true;
+        } else {
+            let mut b0 = base.clone();
+            b0.effects.dehaze = 0.0;
+            let (s0, _) = global_tone(src, info, &b0, planned_wb, prof);
+            let fresh = crate::scene_auto::evaluate(src, info, &s0).dehaze;
+            let now = base.effects.dehaze;
+            if fresh > 0.0
+                && [0.6, 1.0, 1.3, inp.options.strength]
+                    .iter()
+                    .any(|k| ((fresh * k.clamp(0.0, 1.5)).round() - now).abs() < 0.5)
+            {
+                base = b0;
+                dehaze_owned = true;
+            }
+        }
+    }
+    let (mut s, tone_audit) = global_tone(src, info, &base, planned_wb, prof);
     let a = tone_audit.final_tone.clone();
-    let mut s = base.clone();
-    s.light.exposure = a.exposure;
-    s.light.contrast = a.contrast;
-    s.light.highlights = a.highlights;
-    s.light.shadows = a.shadows;
-    s.light.whites = a.whites;
-    s.light.blacks = a.blacks;
-    s.color.vibrance = a.vibrance;
-    s.color.saturation = a.saturation;
-    s.curve.shadows = a.curve_shadows;
-    s.curve.darks = a.curve_darks;
-    s.curve.lights = a.curve_lights;
-    s.curve.highlights = a.curve_highlights;
-    if let Some(w) = planned_wb {
-        s.wb = w;
-    }
-    if !prof.tone.enhance {
-        // technical correction only: the planner's enhancement moves are left out
-        s.light.contrast = 0.0;
-        s.color.vibrance = 0.0;
-        s.color.saturation = 0.0;
-        s.curve.shadows = 0.0;
-        s.curve.darks = 0.0;
-        s.curve.lights = 0.0;
-        s.curve.highlights = 0.0;
-    }
     let scene = crate::scene_auto::evaluate(src, info, &s);
     if s.effects.dehaze.abs() < 0.001 && scene.dehaze > 0.0 {
         s.effects.dehaze = scene.dehaze;
@@ -441,6 +455,9 @@ pub fn plan(inp: &Inputs) -> Plan {
     });
     // Round 4: dusk and blue hour keep their mood.
     let dusk = if prof.dusk.enabled { dusk_guard(src, info, &base, inp.scene, &mut s, &prof.dusk) } else { None };
+    // Round 6: night and low-key frames keep their darkness.
+    let night_kind = if prof.night.enabled { night_kind(src, info, &base, inp.scene, &prof.night) } else { None };
+    let mut night = night_kind.map(|k| format!("{k}: {}", cap_night(&mut s, &base, &prof.night)));
     // 5. Subject, background, sky: each tuned by the per-mask Auto, in that order, on the
     //    photo with everything before it applied.
     if let Some(rep) = adaptive.as_mut() {
@@ -478,8 +495,145 @@ pub fn plan(inp: &Inputs) -> Plan {
             }
         }
     }
+    // Auto strength, before the inspection: the limits below hold at every strength.
+    let k = inp.options.strength.clamp(0.0, 1.5);
+    if (k - 1.0).abs() > 1e-9 {
+        scale_settings(&mut s, k, &base, info, wb.is_some());
+        if prof.dusk.enabled {
+            dusk_guard(src, info, &base, inp.scene, &mut s, &prof.dusk);
+        }
+    }
+    // The night limits also cover the subject mask, tuned after the first pass.
+    if let (Some(kind), Some(n)) = (night_kind, night.as_mut()) {
+        let again = cap_night(&mut s, &base, &prof.night);
+        if again != "nothing to limit" {
+            *n = format!("{kind}: {again}");
+        }
+    }
     let guard = if prof.guard.enabled { final_guard(src, info, &base, &mut s, &prof.guard) } else { Vec::new() };
-    Plan { settings: s, tone: a, tone_audit, scene, wb, repair, effects, detail, adaptive, finish, manual_wb, guard, noise_scale, wb_gate, dusk }
+    Plan {
+        settings: s,
+        tone: a,
+        tone_audit,
+        scene,
+        wb,
+        repair,
+        effects,
+        detail,
+        adaptive,
+        finish,
+        manual_wb,
+        guard,
+        noise_scale,
+        wb_gate,
+        dusk,
+        night,
+        dehaze_owned,
+    }
+}
+
+/// The global tone plan on `base`: exposure, the tone sliders, the parametric curve and the
+/// planned white balance (the enhancement moves left out when the profile asks for correction only).
+fn global_tone(
+    src: &Rgb32f,
+    info: &SourceInfo,
+    base: &DevelopSettings,
+    planned_wb: Option<lightcraft_develop::WhiteBalance>,
+    prof: &AutoProfile,
+) -> (DevelopSettings, AutoToneAuditReport) {
+    let tone_audit = crate::auto::smart_auto_tone_report_balanced_with_wb(src, info, base, planned_wb);
+    let a = &tone_audit.final_tone;
+    let mut s = base.clone();
+    s.light.exposure = a.exposure;
+    s.light.contrast = a.contrast;
+    s.light.highlights = a.highlights;
+    s.light.shadows = a.shadows;
+    s.light.whites = a.whites;
+    s.light.blacks = a.blacks;
+    s.color.vibrance = a.vibrance;
+    s.color.saturation = a.saturation;
+    s.curve.shadows = a.curve_shadows;
+    s.curve.darks = a.curve_darks;
+    s.curve.lights = a.curve_lights;
+    s.curve.highlights = a.curve_highlights;
+    if let Some(w) = planned_wb {
+        s.wb = w;
+    }
+    if !prof.tone.enhance {
+        // technical correction only: the planner's enhancement moves are left out
+        s.light.contrast = 0.0;
+        s.color.vibrance = 0.0;
+        s.color.saturation = 0.0;
+        s.curve.shadows = 0.0;
+        s.curve.darks = 0.0;
+        s.curve.lights = 0.0;
+        s.curve.highlights = 0.0;
+    }
+    (s, tone_audit)
+}
+
+/// Night or low-key, measured on the photo as it came in: a frame whose median sits at the bottom
+/// of the range (the moon, a campfire, a white bird on black water), or a dark night sky over
+/// anything. Dusk (a brighter sky) is the dusk guard's.
+fn night_kind(
+    src: &Rgb32f,
+    info: &SourceInfo,
+    before: &DevelopSettings,
+    scene: Option<&SceneMap>,
+    p: &crate::auto_profile::NightProfile,
+) -> Option<&'static str> {
+    const SIDE: usize = 256;
+    let proxy = lightcraft_raster::resample::fit(src, SIDE, SIDE, lightcraft_raster::resample::Filter::Box);
+    let img = crate::render(&proxy, info, before, &crate::RenderRequest::fit(SIDE, SIDE)).image;
+    let (w, h) = (img.width, img.height);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let (mut all, mut sky) = (Vec::with_capacity(w * h), Vec::new());
+    for y in 0..h {
+        for x in 0..w {
+            let c = img.data[y * w + x];
+            let l = 0.2126 * c[0] as f64 + 0.7152 * c[1] as f64 + 0.0722 * c[2] as f64;
+            all.push(l);
+            if scene.is_some_and(|m| m.at((x as f64 + 0.5) / w as f64, (y as f64 + 0.5) / h as f64) == crate::defect_repair::Group::Sky) {
+                sky.push(l);
+            }
+        }
+    }
+    let med = |v: &mut Vec<f64>| {
+        v.sort_by(|a, b| a.total_cmp(b));
+        v[v.len() / 2]
+    };
+    let n = all.len() as f64;
+    if med(&mut all) <= p.low_key_median {
+        return Some("low-key");
+    }
+    if sky.len() as f64 >= n * p.sky_min_cover && med(&mut sky) <= p.sky_max_median {
+        return Some("night sky");
+    }
+    None
+}
+
+/// The night limits: global brightening, the Dark-areas repair and the subject mask's brightening.
+fn cap_night(s: &mut DevelopSettings, before: &DevelopSettings, p: &crate::auto_profile::NightProfile) -> String {
+    let mut did = Vec::new();
+    let lift = s.light.exposure - before.light.exposure;
+    if lift > p.max_exposure {
+        s.light.exposure = before.light.exposure + p.max_exposure;
+        did.push(format!("exposure +{lift:.2} → +{:.2} EV", p.max_exposure));
+    }
+    for m in s.masks.iter_mut() {
+        if m.name.starts_with("Auto Repair · Dark") && m.adjust.exposure > p.dark_repair_max {
+            did.push(format!("dark areas +{:.2} → +{:.2} EV", m.adjust.exposure, p.dark_repair_max));
+            m.adjust.exposure = p.dark_repair_max;
+            m.adjust.shadows = m.adjust.shadows.min(20.0);
+        }
+        if m.name == SUBJECT_NAME && m.adjust.exposure > p.subject_max_exposure {
+            did.push(format!("subject +{:.2} → +{:.2} EV", m.adjust.exposure, p.subject_max_exposure));
+            m.adjust.exposure = p.subject_max_exposure;
+        }
+    }
+    if did.is_empty() { "nothing to limit".into() } else { did.join(", ") }
 }
 
 /// Twilight: a sky between night and day over a dark foreground (the scene map says which is which,
