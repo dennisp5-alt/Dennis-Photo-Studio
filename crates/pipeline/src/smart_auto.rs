@@ -21,6 +21,7 @@ use crate::SourceInfo;
 use crate::auto::{AutoDetail, AutoEffects, AutoToneAuditReport, AutoWbReport};
 use crate::defect_repair::{AutoRepairReport, SceneMap, auto_repair_with_scene, is_auto_repair};
 use crate::mask_auto::{MaskAutoReport, mask_auto};
+use crate::light_level::{Light, LightLevel};
 use crate::scene_auto::SceneReport;
 
 pub const NAME_PREFIX: &str = "Smart Auto";
@@ -107,6 +108,10 @@ pub struct Plan {
     pub adaptive: Option<AdaptiveReport>,
     pub finish: FinishReport,
     pub manual_wb: bool,
+    /// The light of the photograph as shot, which every step goes by (v0.6.34).
+    pub light: LightLevel,
+    /// The final check on the whole edit's colour (v0.6.34).
+    pub colour: ColourCheck,
 }
 
 impl Plan {
@@ -212,8 +217,76 @@ fn usable_subject(sel: &Selection) -> Result<f64, &'static str> {
     Ok(c)
 }
 
+/// The edit Smart Auto analyses: the current one with everything Smart Auto sets itself put
+/// back to neutral (its sliders, its own masks; Effects and Detail when it sets them), so a
+/// second tap reads the photograph, not the first tap's result, and comes out the same.
+/// Everything it does not own (crop, white balance mode, the person's masks, Dehaze the
+/// person set, the profile) stays.
+fn analysis_base(d: &DevelopSettings, o: &Options) -> DevelopSettings {
+    let n = DevelopSettings::default();
+    let mut b = d.clone();
+    b.light.exposure = n.light.exposure;
+    b.light.contrast = n.light.contrast;
+    b.light.highlights = n.light.highlights;
+    b.light.shadows = n.light.shadows;
+    b.light.whites = n.light.whites;
+    b.light.blacks = n.light.blacks;
+    b.color.vibrance = n.color.vibrance;
+    b.color.saturation = n.color.saturation;
+    b.curve.shadows = n.curve.shadows;
+    b.curve.darks = n.curve.darks;
+    b.curve.lights = n.curve.lights;
+    b.curve.highlights = n.curve.highlights;
+    if o.effects {
+        b.effects.texture = n.effects.texture;
+        b.effects.clarity = n.effects.clarity;
+    }
+    if o.detail {
+        b.detail = n.detail.clone();
+    }
+    if o.repair {
+        b.masks.retain(|m| !is_auto_repair(m));
+    }
+    if o.adaptive {
+        b.masks.retain(|m| !is_smart_auto_mask(m));
+    }
+    b
+}
+
+/// Night, low-key and dim photographs: how far the global tone may go (v0.6.34). The tone
+/// analysis looks for a well-exposed daylight photo in every frame, so the moon got +1.3 EV
+/// (its black sky turned blotchy blue-grey) and a twilight pond +1.75 EV.
+fn hold_the_light(s: &mut DevelopSettings, light: Light) {
+    let (max_ev, max_shadows, max_curve, max_vib, max_sat) = match light {
+        Light::Day => return,
+        Light::Dim => (0.7, 25.0, 15.0, 15.0, 4.0),
+        Light::Night => (0.3, 10.0, 8.0, 8.0, 2.0),
+    };
+    let ev = s.light.exposure;
+    if ev > max_ev {
+        // highlights pulled to balance a big lift are eased with it
+        let k = max_ev / ev;
+        if s.light.highlights < 0.0 {
+            s.light.highlights = (s.light.highlights * k).round();
+        }
+        if s.light.whites < 0.0 {
+            s.light.whites = (s.light.whites * k).round();
+        }
+        s.light.exposure = max_ev;
+    }
+    s.light.shadows = s.light.shadows.min(max_shadows);
+    s.curve.shadows = s.curve.shadows.min(max_curve);
+    s.curve.darks = s.curve.darks.min(max_curve);
+    s.color.vibrance = s.color.vibrance.min(max_vib);
+    s.color.saturation = s.color.saturation.min(max_sat);
+}
+
 pub fn plan(inp: &Inputs) -> Plan {
-    let (src, info, d) = (inp.src, inp.info, inp.current);
+    let (src, info) = (inp.src, inp.info);
+    let base = analysis_base(inp.current, &inp.options);
+    let d = &base;
+    // 0. The light the photo was taken in, read once on the unedited photo.
+    let light = crate::light_level::classify(src, info, d);
     // 1. Global: white balance (a Custom/eyedropper one or a preset's is kept) and tone.
     let manual_wb = !matches!(d.wb.mode, WbMode::AsShot | WbMode::Auto);
     let wb = (!manual_wb).then(|| crate::auto::auto_wb_report_balanced(src, info));
@@ -246,11 +319,21 @@ pub fn plan(inp: &Inputs) -> Plan {
     if s.effects.dehaze.abs() < 0.001 && scene.dehaze > 0.0 {
         s.effects.dehaze = scene.dehaze;
     }
+    hold_the_light(&mut s, light.light);
     let portrait = inp.subject.as_ref().is_some_and(|x| x.source == SubjectSource::Person && coverage(&x.seg) > 0.25);
-    let finish = finish_look(src, info, &mut s, portrait);
+    let finish = if light.night() {
+        FinishReport { notes: vec!["night or low-key: look kept"], ..Default::default() }
+    } else {
+        finish_look(src, info, &mut s, portrait)
+    };
     // 2. Auto Effects and Auto Detail.
-    let effects = inp.options.effects.then(|| crate::auto::auto_effects(src, info));
-    if let Some(e) = &effects {
+    let mut effects = inp.options.effects.then(|| crate::auto::auto_effects(src, info));
+    if let Some(e) = effects.as_mut() {
+        if light.night() {
+            // clarity and texture dig blotches out of a dark sky; a little crispness only
+            e.texture = e.texture.min(10.0);
+            e.clarity = e.clarity.min(6.0);
+        }
         s.effects.texture = e.texture;
         s.effects.clarity = e.clarity;
     }
@@ -333,7 +416,100 @@ pub fn plan(inp: &Inputs) -> Plan {
             }
         }
     }
-    Plan { settings: s, tone: a, tone_audit, scene, wb, repair, effects, detail, adaptive, finish, manual_wb }
+    // 6. The whole edit's colour, checked once at the end, after every mask.
+    let colour = colour_check(src, info, d, &mut s, light.light);
+    Plan { settings: s, tone: a, tone_audit, scene, wb, repair, effects, detail, adaptive, finish, manual_wb, light, colour }
+}
+
+/// The final colour check (v0.6.34).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ColourCheck {
+    /// Strong colour (95th percentile of midtone chroma) as shot and after the edit.
+    pub before: f64,
+    pub after: f64,
+    /// The most the edit may raise it, as a ratio.
+    pub limit: f64,
+    /// Share (0..1) of Smart Auto's added vibrance and saturation that was kept.
+    pub kept: f64,
+    pub note: Option<&'static str>,
+}
+
+/// 95th percentile of chroma (max − min channel, 0..1) over midtone pixels.
+fn chroma95(img: &[[u8; 4]]) -> f64 {
+    let mut c: Vec<f64> = img
+        .iter()
+        .filter_map(|p| {
+            let l = 0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64;
+            (l > 12.0 && l < 245.0).then(|| (p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2])) as f64 / 255.0)
+        })
+        .collect();
+    if c.len() < 16 {
+        return 0.0;
+    }
+    c.sort_by(|a, b| a.total_cmp(b));
+    c[((c.len() - 1) as f64 * 0.95) as usize]
+}
+
+/// The steps each mind their own colour; together (vibrance, the sky's saturation, the
+/// subject's, a brighter exposure) they could push strong colours a long way — beta.8's
+/// "electric" skies. The strongest colours of the finished edit may rise at most 25 % over
+/// the photo as shot (20 % dim, 10 % night); past that, the vibrance and saturation Smart
+/// Auto added (globally and in its own masks) are scaled back together.
+fn colour_check(src: &Rgb32f, info: &SourceInfo, d: &DevelopSettings, s: &mut DevelopSettings, light: Light) -> ColourCheck {
+    const SIDE: usize = 256;
+    let limit = match light {
+        Light::Day => 1.25,
+        Light::Dim => 1.20,
+        Light::Night => 1.10,
+    };
+    let proxy = lightcraft_raster::resample::fit(src, SIDE, SIDE, lightcraft_raster::resample::Filter::Box);
+    let req = crate::RenderRequest::fit(SIDE, SIDE);
+    let mut shot = DevelopSettings::default();
+    shot.orientation = d.orientation;
+    let before = chroma95(&crate::render(&proxy, info, &shot, &req).image.data);
+    let measure = |t: &DevelopSettings| chroma95(&crate::render(&proxy, info, t, &req).image.data);
+    let after = measure(s);
+    let mut rep = ColourCheck { before, after, limit, kept: 1.0, note: None };
+    if before < 0.02 || after <= before * limit {
+        return rep;
+    }
+    let (v0, s0) = (s.color.vibrance, s.color.saturation);
+    let mine: Vec<(usize, f64)> = s
+        .masks
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| is_smart_auto_mask(m) && m.adjust.saturation > 0.0)
+        .map(|(i, m)| (i, m.adjust.saturation))
+        .collect();
+    let at = |k: f64| {
+        let mut t = s.clone();
+        if v0 > 0.0 {
+            t.color.vibrance = (v0 * k).round();
+        }
+        if s0 > 0.0 {
+            t.color.saturation = (s0 * k).round();
+        }
+        for &(i, sat) in &mine {
+            t.masks[i].adjust.saturation = (sat * k).round();
+        }
+        t
+    };
+    let k = crate::mask_auto::largest_passing(|k| measure(&at(k)) <= before * limit);
+    if k <= 0.0 && measure(&at(0.0)) > before * limit {
+        // the colour comes from the exposure or the white balance, not from added colour
+        let t = at(0.0);
+        rep.after = measure(&t);
+        *s = t;
+        rep.kept = 0.0;
+        rep.note = Some("added colour removed; the rest comes with the light");
+        return rep;
+    }
+    let t = at(k);
+    rep.after = measure(&t);
+    rep.kept = k;
+    rep.note = Some("strong colours eased back");
+    *s = t;
+    rep
 }
 
 /// A subject's presence: a touch of texture and clarity on things, gentler on people (skin).
@@ -614,7 +790,8 @@ fn sky_finish(mut a: LocalAdjustments, r: &crate::mask_auto::RegionStats) -> Loc
         // a pale or washed blue gets colour back; a deep blue sky only keeps its clouds
         a.highlights = a.highlights.min(-15.0);
         if r.chroma < 0.22 {
-            a.saturation = a.saturation.max(10.0);
+            // exactly the touch of colour a washed blue needs (the per-mask Auto asked +23)
+            a.saturation = 10.0;
         } else {
             a.saturation = a.saturation.min(0.0);
         }
@@ -623,6 +800,8 @@ fn sky_finish(mut a: LocalAdjustments, r: &crate::mask_auto::RegionStats) -> Loc
         a.highlights = a.highlights.min(-25.0);
         a.dehaze = a.dehaze.max(10.0);
         a.clarity = a.clarity.max(8.0);
+        // grey cloud has no colour to bring out: added saturation only tinted it teal
+        a.saturation = a.saturation.min(0.0);
     }
     a
 }

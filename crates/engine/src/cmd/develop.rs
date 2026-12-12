@@ -466,7 +466,7 @@ pub fn specs() -> Vec<CommandSpec> {
             edit(s,"develop.auto","Smart Auto",|d|{ plan.apply(d); Ok(()) })?;
             Ok(json!({"tone":plan.tone,"toneAudit":plan.tone_audit,"scene":plan.scene,"whiteBalance":plan.wb,
                 "repair":plan.repair,"effects":plan.effects,"detail":plan.detail,
-                "adaptive":plan.adaptive,"finish":plan.finish,
+                "adaptive":plan.adaptive,"finish":plan.finish,"light":plan.light,"colour":plan.colour,
                 "manualWbPreserved":plan.manual_wb,
                 "preservedWbMode":plan.manual_wb.then(||d.wb.mode.label())}))
         }),

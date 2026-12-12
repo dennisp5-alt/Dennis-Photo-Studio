@@ -132,6 +132,8 @@ pub struct AutoRepairReport {
     pub replaced: usize,
     /// Whether the scene model's map was used.
     pub scene: bool,
+    /// The light of the photograph as shot (v0.6.34): night keeps its dark.
+    pub light: crate::light_level::Light,
 }
 
 pub struct AutoRepair {
@@ -422,6 +424,9 @@ struct Frame8 {
     has_scene: bool,
     p90: f32,
     median: f32,
+    /// The photograph as shot is night or low-key (v0.6.34): its dark is never "repaired",
+    /// however bright the edit before Auto Repair has made it.
+    night: bool,
 }
 
 impl Frame8 {
@@ -471,6 +476,7 @@ impl Frame8 {
             has_scene: scene.is_some_and(|g| g.len() == w * h),
             p90: q(0.90),
             median: q(0.50),
+            night: false,
             l,
             v,
             skin,
@@ -566,6 +572,10 @@ fn detect_blown(f: &Frame8, out: &mut Detection) {
 /// Subject mask on the same render, if any.
 fn detect_dark(f: &Frame8, subject: Option<&[f32]>, out: &mut Detection) {
     let n = f.l.len();
+    if f.night {
+        out.kept.push("night or low-key as shot: dark areas kept");
+        return;
+    }
     if f.median < 50.0 && f.p90 < 140.0 {
         out.kept.push("low-key or night photo: dark areas kept");
         return;
@@ -997,6 +1007,9 @@ pub(crate) fn cast_of(img: &[[u8; 4]], w: &[f64], cand: &[bool]) -> (f64, f64, f
 /// Local colour casts: tiles whose near-grey pixels lean the same way, clearly more than the
 /// photo as a whole, in a group of at least 6 % of the frame.
 fn detect_casts(f: &Frame8, img: &[[u8; 4]], out: &mut Detection) {
+    if f.night {
+        return; // shade is a daylight thing: at night the colour of the dark is the light
+    }
     let g = Grid::new(f);
     let nt = g.tw * g.th;
     let mut lean_t = vec![None; nt];
@@ -1362,11 +1375,28 @@ pub fn detect_with_scene(
     lifted: bool,
     scene: Option<&[Group]>,
 ) -> Detection {
+    detect_with_light(img, w, h, subject, noise, lifted, scene, false)
+}
+
+/// [`detect_with_scene`] knowing whether the photograph *as shot* is night or low-key
+/// ([`crate::light_level`]): then dark areas and blue shade are never repaired.
+#[allow(clippy::too_many_arguments)]
+pub fn detect_with_light(
+    img: &[[u8; 4]],
+    w: usize,
+    h: usize,
+    subject: Option<&[f32]>,
+    noise: &NoiseEstimate,
+    lifted: bool,
+    scene: Option<&[Group]>,
+    night: bool,
+) -> Detection {
     let mut out = Detection::default();
     if w < 16 || h < 16 || img.len() != w * h {
         return out;
     }
-    let f = Frame8::new(img, w, h, scene);
+    let mut f = Frame8::new(img, w, h, scene);
+    f.night = night;
     detect_blown(&f, &mut out);
     detect_dark(&f, subject, &mut out);
     detect_backlit_people(&f, &mut out);
@@ -1735,7 +1765,11 @@ pub fn auto_repair_with_scene(
             .collect()
     });
     report.scene = groups.is_some();
-    let found = detect_with_scene(
+    // Night or low-key as shot, read on the unedited photo: Smart Auto's global tone may
+    // already have brightened it into something that looks like daylight here.
+    let light = crate::light_level::classify(src, info, s);
+    report.light = light.light;
+    let found = detect_with_light(
         &base,
         w,
         h,
@@ -1743,6 +1777,7 @@ pub fn auto_repair_with_scene(
         &report.noise,
         lifted,
         groups.as_deref(),
+        light.night(),
     );
     report.kept = found.kept;
 

@@ -224,3 +224,29 @@ phone exactly (same numbers); the 520 px review sheets had hidden it — judge a
   a washed blue gets Saturation 10.
 App: the phone Gallery tab's scroll state now lives in `LightcraftRoot` like the library grid's,
 so coming back from the editor lands where you left off.
+
+## v0.6.34 fixes (branch `experiment/lumaworks-v0.6.34-night-repeat-fixes`, 12 Dec 2026)
+
+From the beta.9 review. No APK built, nothing merged; the v0.6.33 workflow does not run on this
+branch.
+- **One reading of the light** (`crates/pipeline/src/light_level.rs`): night / low-key, dim
+  (dusk, twilight) or day, read once on the *unedited* photo. Smart Auto holds night photos to
+  +0.3 EV (Shadows ≤ 10, vibrance ≤ 8, texture ≤ 10, clarity ≤ 6, no finish) and dim ones to
+  +0.7 EV; Auto Repair never lifts dark areas or warms "shade" in a photo that was night as
+  shot, however bright the tone before it made it. beta.9: moon +1.30 EV (blotchy sky), night
+  driveway +1.12 EV then a +1.1 EV dark-area repair (lilac sky), pond +1.75 EV.
+- **Second tap**: `plan()` analyses the edit with everything Smart Auto owns put back to
+  neutral (its sliders, its own masks, Effects/Detail when it sets them). beta.9 changed 11 of
+  the 20 regression photos on a second tap; now none.
+- **Sky colour**: a washed blue sky gets exactly Saturation +10 (the per-mask Auto had pushed
+  +23–25, which tinted storm cloud teal); grey cloud gets none.
+- **Final colour check** (`colour_check`): after every mask, the strongest colours (95th
+  percentile of midtone chroma) may rise ≤ 25 % over the photo as shot (dim 20 %, night 10 %);
+  past that Smart Auto's added vibrance/saturation, global and in its masks, is scaled back.
+- Tests in `tests/s23_photos.rs`: night photos are not turned into day, dusk is lifted gently,
+  a second tap changes nothing, strong colours stay within the limit, skies get at most +10.
+
+Regression photos (20), beta.9 → v0.6.34: night/low-key exposure moon +1.30 → +0.30, driveway
++1.12 → +0.30 (and no dark-area repair), night park +0.64 → +0.30, duck +0.72 → +0.30; pond
++1.75 → +0.70; second tap changes 11/20 → 0/20; 14 daylight photos unchanged except the
+colour check easing cumulus antenna, park sunset and the storm sky's saturation.
