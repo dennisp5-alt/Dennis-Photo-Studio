@@ -1,0 +1,186 @@
+name: LumaWorks v0.6.34 — night and second-tap fixes
+
+on:
+  push:
+    branches: [experiment/lumaworks-v0.6.34-night-repeat-fixes]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lumaworks-v0634
+  cancel-in-progress: true
+
+jobs:
+  smart-auto-tests-and-ab:
+    name: Auto Repair tests and photo comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit production wiring
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          a=Path('crates/pipeline/src/auto.rs').read_text()
+          e=Path('crates/engine/src/cmd/develop.rs').read_text()
+          vm=Path('apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/ui/AppViewModel.kt').read_text()
+          assert 'pub fn smart_auto_tone_report_balanced_with_wb(' in a
+          assert 'pub fn smart_auto_tone_report_balanced_v0630(' in a
+          assert 'fn production_quality_guard(' in a
+          # Both production commands analyse and guard under the WB they apply (the one-tap
+          # plan lives in pipeline/src/smart_auto.rs since v0.6.33-beta.8).
+          sa=Path('crates/pipeline/src/smart_auto.rs').read_text()
+          assert e.count('smart_auto_tone_report_balanced_with_wb(')==1
+          assert 'crate::auto::smart_auto_tone_report_balanced_with_wb(' in sa
+          assert e.count('let manual_wb=!matches!(')==1 and 'let manual_wb = !matches!(' in sa
+          assert e.count('"preservedWbMode"')==2
+          assert 'smart_auto::plan(' in e and 'plan.apply(d)' in e
+          assert 'fn subject_param(' in e and 'fn sky_param(' in e
+          assert 'fn finish_look(' in sa and 'fn sky_finish(' in sa and 'fn subject_finish(' in sa
+          assert 'a.exposure = a.exposure.min(0.0);' in sa  # people are never lifted by their mask
+          assert 'smartAutoSelections(e, ed)' in vm and 'fun smartAutoRegions(' in vm
+          # The legacy all-or-nothing guard is untouched for its own tests.
+          assert 'if new_whites>0.028' in a and 'if new_blacks>0.028' in a
+          assert 'private var smartAutoBusy = false' in vm
+          assert 'fun smartAutoWbStatus(' in vm and 'fun smartAutoSummary(' in vm
+          g=Path('apps/lightcraft-android/android/gradle.properties').read_text()
+          assert 'lightcraft.version=0.6.34-beta.1' in g and 'lightcraft.versionCode=63401' in g
+          root=Path('apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/ui/LightcraftRoot.kt').read_text()
+          assert 'val deviceGrid = rememberLazyListState()' in root  # the Gallery keeps its place across editor visits
+          assert 'fn finish_look(src: &Rgb32f, info: &SourceInfo, s: &mut DevelopSettings, portrait: bool)' in sa
+          assert 'com.dennis.lumaworks.autofix.v0632' in Path(
+              'apps/lightcraft-android/android/app/build.gradle.kts').read_text()
+          m=Path('crates/engine/src/cmd/masks.rs').read_text()
+          assert '"mask.auto"' in m and 'mask_auto::mask_auto(' in m
+          assert 'AUTO("Auto", LcIcon.SectionAuto, emptyList())' in Path(
+              'apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/ui/MaskTool.kt').read_text()
+          assert 'fun applyMaskAuto()' in vm
+          sm=Path('apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/engine/SemanticMasker.kt').read_text()
+          assert 'SalientObject.saliency(' in sm and 'saliencyUsable(' in sm
+          r=Path('crates/pipeline/src/defect_repair.rs').read_text()
+          assert 'pub fn auto_repair(' in r and 'pub fn estimate_noise(' in r and 'fn detect_casts(' in r and 'fn detect_haze(' in r
+          assert 'defect_repair::auto_repair_with_scene(' in e and '"develop.autoRepair"' in e
+          assert 'auto_repair_with_scene(' in e and 'fn scene_param(' in e
+          assert 'pub fn auto_repair_with_scene(' in r and 'fn detect_backlit_people(' in r
+          sm=Path('apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/engine/SemanticMasker.kt').read_text()
+          assert 'fun sceneLabels(' in sm and 'sceneLabelsFor(e, ed.photoId)' in vm
+          assert 'is_auto_repair(m)' in sa and 'crate::auto::auto_effects(src, info)' in sa and 'crate::auto::auto_detail(' in sa
+          assert '.put("source", source)' in sm
+          assert 'fun runAutoRepair()' in vm and 'fun autoRepairSummary(' in vm
+          assert 'vm.runAutoRepair()' in Path(
+              'apps/lightcraft-android/android/app/src/main/java/ai/storyteller/lightcraft/ui/MaskTool.kt').read_text()
+          print('Smart Auto v0.6.32 + Auto Repair v0.6.33 + adaptive Smart Auto beta.8 wiring: PASS')
+          PY
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal
+          rustup default 1.99.0
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          cache-on-failure: true
+      - name: Smart Auto, colour and tone regression tests
+        run: cargo +1.99.0 test -p lightcraft-pipeline --locked --lib --test s23_photos
+      - name: Engine type-check (develop.auto + develop.autoRepair)
+        run: cargo +1.99.0 check -p lightcraft-engine --locked
+      - name: Engine Smart Auto command tests (preview equals one-tap, WB kept)
+        run: cargo +1.99.0 test -p lightcraft-engine --locked --lib smart_auto
+
+  apk:
+    name: ARM64 test APK
+    # Test build for Dennis: kept as a workflow artifact only, never a public release.
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Android SDK manager
+        run: |
+          MANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          test -x "$MANAGER"
+          echo "$(dirname "$MANAGER")" >> "$GITHUB_PATH"
+      - name: Android SDK 37.0 and NDK 29
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --channel=3 "platforms;android-37.0" "ndk;29.0.14206865"
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+            ln -s "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+          fi
+      - name: Rust toolchain and target
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal --target aarch64-linux-android
+          rustup default 1.99.0
+          cargo +1.99.0 install cargo-ndk --version 4.1.2 --locked
+      - name: Cache native Rust build and dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          cache-on-failure: true
+      - name: Type-check native engine and Android HEIC feature
+        run: |
+          cargo +1.99.0 check -p lightcraft-engine --features lightcraft-codecs/heif --locked
+          cargo +1.99.0 check -p lightcraft-android --features heic --locked
+      - name: Bundle checksum-verified offline ADE20K weights
+        run: |
+          set -euo pipefail
+          ASSETS=apps/lightcraft-android/android/app/src/main/assets
+          mkdir -p "$ASSETS"
+          curl --fail --location --retry 5 --retry-delay 4 --connect-timeout 30 \
+            "https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model.onnx?download=true" \
+            --output "$ASSETS/segformer_b0_ade.onnx"
+          echo "3e5c18a4be395f16646438d54c42377ddc202edfa33d5eced0c9506de75c44c2  $ASSETS/segformer_b0_ade.onnx" | sha256sum --check
+          test "$(stat -c%s "$ASSETS/segformer_b0_ade.onnx")" -gt 10000000
+      - name: Bundle offline person-matting weights (MODNet, Apache-2.0)
+        run: |
+          set -euo pipefail
+          ASSETS=apps/lightcraft-android/android/app/src/main/assets
+          mkdir -p "$ASSETS"
+          curl --fail --location --retry 5 --retry-delay 4 --connect-timeout 30 \
+            "https://huggingface.co/Xenova/modnet/resolve/main/onnx/model.onnx?download=true" \
+            --output "$ASSETS/modnet_portrait.onnx"
+          sha256sum "$ASSETS/modnet_portrait.onnx"
+          test "$(stat -c%s "$ASSETS/modnet_portrait.onnx")" -gt 20000000
+      - name: Bundle offline salient-object weights (U2-Netp, Apache-2.0)
+        run: |
+          set -euo pipefail
+          ASSETS=apps/lightcraft-android/android/app/src/main/assets
+          mkdir -p "$ASSETS"
+          curl --fail --location --retry 5 --retry-delay 4 --connect-timeout 30 \
+            "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx" \
+            --output "$ASSETS/u2netp_salient.onnx"
+          echo "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8  $ASSETS/u2netp_salient.onnx" | sha256sum --check
+      - name: Kotlin unit tests
+        working-directory: apps/lightcraft-android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest -Plightcraft.abis=arm64-v8a
+      - name: Assemble ARM64 APK
+        working-directory: apps/lightcraft-android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug -Plightcraft.abis=arm64-v8a
+      - name: Verify APK
+        run: |
+          APK=apps/lightcraft-android/android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          ls -lh "$APK"
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumaWorks-v0.6.34-beta.1-ARM64
+          path: apps/lightcraft-android/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
