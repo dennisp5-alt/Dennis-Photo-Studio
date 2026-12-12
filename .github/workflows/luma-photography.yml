@@ -142,11 +142,14 @@ jobs:
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: Luma-Photography-ARM64
+          name: Luma-Photography-ARM64-${{ github.ref_name == 'luma-photography/main' && 'main' || 'test-branch' }}
           path: apps/lightcraft-android/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
       - name: Publish as a pre-release (direct download link)
+        # only builds of luma-photography/main become a public pre-release; a test branch's APK
+        # stays a workflow artifact
+        if: github.ref == 'refs/heads/luma-photography/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
